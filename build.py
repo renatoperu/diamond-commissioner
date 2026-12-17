@@ -1,7 +1,7 @@
-"""Bundle src/ into one self-contained page: dist/diamond-commissioner.html (+ a copy as dist/index.html for GitHub Pages)."""
+"""Bundle src/ into one self-contained page: docs/diamond-commissioner.html (+ a copy as docs/index.html for GitHub Pages)."""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent
-src, dist = root / 'src', root / 'dist'
+src, dist = root / 'src', root / 'docs'
 head = (src / 'ui_head.html').read_text()
 body = '''
 <header class="top">

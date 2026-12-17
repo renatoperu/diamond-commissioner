@@ -3,7 +3,7 @@
 Source: Lahman database as bundled in the `pylahman` PyPI package (parquet files).
 Usage:  pip install pylahman pandas pyarrow
         python3 data/build_mlb_data.py [season] [out.json]
-Defaults: the latest season in the data, written to dist/mlb-<season>.json
+Defaults: the latest season in the data, written to docs/mlb-<season>.json
 """
 import sys, json, pathlib, importlib.util
 import pandas as pd
@@ -12,7 +12,7 @@ spec = importlib.util.find_spec('pylahman')
 if spec is None: sys.exit('pylahman is not installed: pip install pylahman pandas pyarrow')
 src = str(pathlib.Path(spec.origin).parent / 'data') + '/'
 YEAR = int(sys.argv[1]) if len(sys.argv) > 1 else int(pd.read_parquet(src + 'Batting.parquet').yearID.max())
-out = sys.argv[2] if len(sys.argv) > 2 else str(pathlib.Path(__file__).resolve().parent.parent / 'dist' / ('mlb-%d.json' % YEAR))
+out = sys.argv[2] if len(sys.argv) > 2 else str(pathlib.Path(__file__).resolve().parent.parent / 'docs' / ('mlb-%d.json' % YEAR))
 MIN_AB, MIN_OUTS, MIN_POS_GAMES = 100, 90, 1       # keep hitters with 100+ AB, pitchers with 30+ IP
 
 ABBR = {'CHA': 'CWS', 'CHN': 'CHC', 'KCA': 'KC', 'LAN': 'LAD', 'NYA': 'NYY', 'NYN': 'NYM', 'SDN': 'SD',

@@ -2,7 +2,7 @@
 
 A customizable fantasy baseball league manager that runs entirely in the browser. Everything is configurable at the level of Fantrax's commissioner tools, then you draft, set lineups, score weeks and track standings on top of those rules.
 
-Open `dist/index.html` through any static host (GitHub Pages works), or run `python3 -m http.server -d dist` and visit `localhost:8000`. The page fetches `mlb-2025.json`, so it will not load player data from `file://`.
+Host it for free with GitHub Pages: Settings, Pages, deploy from branch `main`, folder `/docs`. Or run `python3 -m http.server -d docs` and visit `localhost:8000`. The page fetches `mlb-2025.json`, so it will not load player data from `file://`.
 
 ## What you can configure
 
@@ -16,7 +16,7 @@ Open `dist/index.html` through any static host (GitHub Pages works), or run `pyt
 
 ## Real MLB data
 
-`dist/mlb-2025.json` holds 918 players (hitters with 100+ AB, pitchers with 30+ IP), 30 teams, positions from 2025 games played, and full 2025 batting and pitching lines. Shohei Ohtani appears as separate hitter and pitcher entries.
+`docs/mlb-2025.json` holds 918 players (hitters with 100+ AB, pitchers with 30+ IP), 30 teams, positions from 2025 games played, and full 2025 batting and pitching lines. Shohei Ohtani appears as separate hitter and pitcher entries.
 
 Source: the Lahman Baseball Database (SABR) as bundled in the `pylahman` package. To rebuild or move to a newer season when the package updates:
 
@@ -31,12 +31,12 @@ Known gaps in this source: no holds, quality starts, blown saves or no-hitters (
 ## Develop
 
 ```
-npm run build      # bundles src/ into dist/
+npm run build      # bundles src/ into docs/
 npm test           # rules and scoring engine tests (no dependencies)
 npm run test:ui    # browser tests, needs: npm i && npx playwright install chromium
 ```
 
-Layout: `src/engine_*.js` (stats, scoring, schedule, draft, waivers, trades, keepers), `src/ui_*.js` (interface), `data/` (data pipeline), `test/`, `dist/` (built page and data).
+Layout: `src/engine_*.js` (stats, scoring, schedule, draft, waivers, trades, keepers), `src/ui_*.js` (interface), `data/` (data pipeline), `test/`, `docs/` (built page and data).
 
 ## Not built yet
 

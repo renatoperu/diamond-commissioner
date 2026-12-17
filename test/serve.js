@@ -1,6 +1,6 @@
 // Tiny static server for the browser tests (the page fetches mlb-2025.json, which file:// blocks).
 const http = require('http'), fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..', 'dist');
+const root = path.join(__dirname, '..', 'docs');
 const types = { '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8' };
 exports.start = () => new Promise(res => {
   const srv = http.createServer((req, rsp) => {

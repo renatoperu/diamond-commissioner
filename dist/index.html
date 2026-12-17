@@ -1,0 +1,2060 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Diamond Commissioner</title>
+<meta name="claude:search" content="A fully customizable fantasy baseball league manager. Configure scoring (roto, head-to-head categories or points, with any stat weights), roster slots, schedule, playoffs, waivers and FAAB, trades, drafts, keepers and salary cap, then run the draft, set lineups, score weeks and see standings. Similar to Fantrax or ESPN league setup. Data stays in the browser with JSON backup.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: sticky scoreboard-style header, scrolling tab strip, one working panel at a time. */
+:root {
+  --bg: #eef1ee;            /* chalk, cool */
+  --surface: #ffffff;
+  --surface-2: #e4e9e4;
+  --ink: #17231d;
+  --ink-2: #4a5a51;
+  --line: #cbd5ce;
+  --accent: #1f6b45;        /* infield grass */
+  --accent-ink: #ffffff;
+  --accent-soft: #d6eadf;
+  --warn: #a8610f;
+  --warn-soft: #f6e6cc;
+  --bad: #a3291f;
+  --bad-soft: #f4d9d5;
+  --good: #1f6b45;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1713; --surface: #172420; --surface-2: #1f302a; --ink: #e6efe9; --ink-2: #9db0a5; --line: #2c4038;
+    --accent: #4fbf86; --accent-ink: #0b1510; --accent-soft: #1c3a2c;
+    --warn: #e0a24d; --warn-soft: #3a2c14; --bad: #ef7d70; --bad-soft: #3d1c18; --good: #4fbf86;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1713; --surface: #172420; --surface-2: #1f302a; --ink: #e6efe9; --ink-2: #9db0a5; --line: #2c4038;
+  --accent: #4fbf86; --accent-ink: #0b1510; --accent-soft: #1c3a2c;
+  --warn: #e0a24d; --warn-soft: #3a2c14; --bad: #ef7d70; --bad-soft: #3d1c18; --good: #4fbf86;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 48px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: .01em; line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-size: 26px; font-weight: 600; } h3 { font-size: 19px; font-weight: 600; }
+p { margin: 0; } .muted { color: var(--ink-2); } .small { font-size: 13px; }
+.num, td.n, th.n { font-variant-numeric: tabular-nums; text-align: right; }
+header.top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
+  border-bottom: 1px solid var(--line); padding-block: 10px 0; margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.brand { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.brand small { font-size: 14px; font-weight: 500; color: var(--ink-2); margin-left: 10px; text-transform: none; letter-spacing: 0; font-family: var(--font-body); }
+.status { font-size: 12px; color: var(--ink-2); }
+nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; margin-top: 8px; }
+nav.tabs button {
+  appearance: none; border: 0; background: none; color: var(--ink-2); cursor: pointer; white-space: nowrap;
+  font: 600 17px var(--font-display); letter-spacing: .03em; text-transform: uppercase; padding: 8px 14px 10px; border-bottom: 3px solid transparent;
+}
+nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+nav.tabs button:hover { color: var(--ink); }
+main { padding-top: 22px; display: grid; gap: 22px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 18px; min-width: 0; }
+.panel > h3 { margin-bottom: 12px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.grid.wide { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.split { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.split > * { min-width: 0; }
+.side { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 118px; }
+@media (max-width: 760px) { .side { flex-direction: row; overflow-x: auto; position: static; gap: 6px; padding-bottom: 6px; } }
+.side button { text-align: left; white-space: nowrap; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); min-width: 0; }
+label.f.row { flex-direction: row; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; }
+.hint { font-size: 12px; color: var(--ink-2); }
+input, select, textarea, button { font: inherit; color: inherit; }
+input[type=text], input[type=number], input[type=date], select, textarea {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 7px 9px; min-width: 0; width: 100%;
+}
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); }
+textarea { min-height: 150px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn {
+  appearance: none; border: 1px solid var(--line); background: var(--surface); border-radius: 4px; padding: 7px 13px; cursor: pointer; font-weight: 500;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--bad); }
+.btn.ghost { border-color: transparent; background: none; }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.actions input[type=text] { flex: 1 1 130px; max-width: 100%; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { font: 600 13px var(--font-display); letter-spacing: .06em; text-transform: uppercase; background: var(--surface-2); color: var(--ink-2); position: sticky; top: 0; }
+tr:last-child td { border-bottom: 0; }
+td input[type=number] { width: 78px; padding: 4px 6px; } td input[type=text] { min-width: 130px; padding: 4px 6px; } td select { padding: 4px 6px; min-width: 70px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+.pill.good { background: var(--accent-soft); color: var(--good); } .pill.warn { background: var(--warn-soft); color: var(--warn); } .pill.bad { background: var(--bad-soft); color: var(--bad); }
+.note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 8px 12px; border-radius: 0 4px 4px 0; font-size: 13px; }
+.note.info { border-left-color: var(--accent); background: var(--accent-soft); }
+.issues { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.issues li { background: var(--bad-soft); color: var(--bad); border-radius: 4px; padding: 4px 10px; font-size: 13px; }
+.stack { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.stack > * { min-width: 0; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.toolbar > label.f { flex: 1 1 150px; max-width: 280px; }
+.board { display: grid; gap: 4px; overflow-x: auto; padding-bottom: 6px; }
+.cell { border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font-size: 12px; min-height: 44px; min-width: 104px; background: var(--surface); }
+.cell.cur { outline: 2px solid var(--accent); background: var(--accent-soft); }
+.cell b { display: block; font-weight: 600; }
+.hd { font: 600 12px var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); padding: 4px 6px; }
+.match { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.match .sc { font: 700 24px var(--font-display); text-align: center; min-width: 90px; }
+.match .win { color: var(--good); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 6px; z-index: 20; font-size: 14px; max-width: 90vw; }
+.bracket { display: flex; gap: 22px; overflow-x: auto; padding-bottom: 8px; }
+.bracket .col { display: grid; gap: 12px; align-content: space-around; min-width: 190px; }
+.bracket .m { border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.bracket .m div { padding: 5px 10px; font-size: 13px; display: flex; justify-content: space-between; gap: 10px; }
+.bracket .m div + div { border-top: 1px solid var(--line); }
+.empty { padding: 26px; text-align: center; color: var(--ink-2); border: 1px dashed var(--line); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head><body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <div class="brand">Diamond Commissioner<small id="brand-sub"></small></div>
+      <div class="status" id="status" aria-live="polite"></div>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="League sections"></nav>
+  </div>
+</header>
+<div class="wrap"><main id="main"></main></div>
+<script>
+/* ============================================================
+   Baseball league engine, part 1: stat catalog, settings schema,
+   presets, stat derivation and scoring.
+   Plain script: defines global `Engine`, also module.exports in Node.
+   ============================================================ */
+var Engine = (typeof Engine !== 'undefined') ? Engine : {};
+(function (E) {
+  'use strict';
+
+  /* ---------- Stat catalog ----------
+     Batting ids start with B_, pitching ids with P_.
+     kind 'count' can carry points; kind 'rate' is category-only.
+     dir: 1 = higher is better, -1 = lower is better.            */
+  var S = [];
+  function st(id, label, name, kind, dir, digits, pts) {
+    S.push({ id: id, label: label, name: name, side: id[0], kind: kind, dir: dir, digits: digits, pts: pts || 0 });
+  }
+  // Batting
+  st('B_G',   'G',    'Games played',            'count',  1, 0, 0);
+  st('B_PA',  'PA',   'Plate appearances',       'count',  1, 0, 0);
+  st('B_AB',  'AB',   'At bats',                 'count',  1, 0, 0);
+  st('B_R',   'R',    'Runs',                    'count',  1, 0, 1);
+  st('B_H',   'H',    'Hits',                    'count',  1, 0, 1);
+  st('B_1B',  '1B',   'Singles',                 'count',  1, 0, 1);
+  st('B_2B',  '2B',   'Doubles',                 'count',  1, 0, 2);
+  st('B_3B',  '3B',   'Triples',                 'count',  1, 0, 3);
+  st('B_HR',  'HR',   'Home runs',               'count',  1, 0, 4);
+  st('B_XBH', 'XBH',  'Extra-base hits',         'count',  1, 0, 0);
+  st('B_TB',  'TB',   'Total bases',             'count',  1, 0, 0);
+  st('B_RBI', 'RBI',  'Runs batted in',          'count',  1, 0, 1);
+  st('B_BB',  'BB',   'Walks',                   'count',  1, 0, 1);
+  st('B_IBB', 'IBB',  'Intentional walks',       'count',  1, 0, 0);
+  st('B_HBP', 'HBP',  'Hit by pitch',            'count',  1, 0, 1);
+  st('B_SO',  'K',    'Strikeouts (batter)',     'count', -1, 0, -0.5);
+  st('B_SB',  'SB',   'Stolen bases',            'count',  1, 0, 2);
+  st('B_CS',  'CS',   'Caught stealing',         'count', -1, 0, -1);
+  st('B_SBN', 'SB-CS','Net stolen bases',        'count',  1, 0, 0);
+  st('B_SF',  'SF',   'Sacrifice flies',         'count',  1, 0, 0);
+  st('B_SH',  'SH',   'Sacrifice bunts',         'count',  1, 0, 0);
+  st('B_GIDP','GIDP', 'Grounded into DP',        'count', -1, 0, 0);
+  st('B_AVG', 'AVG',  'Batting average',         'rate',   1, 3, 0);
+  st('B_OBP', 'OBP',  'On-base percentage',      'rate',   1, 3, 0);
+  st('B_SLG', 'SLG',  'Slugging percentage',     'rate',   1, 3, 0);
+  st('B_OPS', 'OPS',  'On-base plus slugging',   'rate',   1, 3, 0);
+  // Pitching
+  st('P_G',   'G',    'Games pitched',           'count',  1, 0, 0);
+  st('P_GS',  'GS',   'Games started',           'count',  1, 0, 0);
+  st('P_IP',  'IP',   'Innings pitched',         'count',  1, 1, 3);
+  st('P_W',   'W',    'Wins',                    'count',  1, 0, 5);
+  st('P_L',   'L',    'Losses',                  'count', -1, 0, -3);
+  st('P_SV',  'SV',   'Saves',                   'count',  1, 0, 5);
+  st('P_HLD', 'HLD',  'Holds',                   'count',  1, 0, 2);
+  st('P_SVH', 'SV+H', 'Saves + holds',           'count',  1, 0, 0);
+  st('P_BS',  'BS',   'Blown saves',             'count', -1, 0, -2);
+  st('P_QS',  'QS',   'Quality starts',          'count',  1, 0, 4);
+  st('P_CG',  'CG',   'Complete games',          'count',  1, 0, 3);
+  st('P_SHO', 'SHO',  'Shutouts',                'count',  1, 0, 3);
+  st('P_NH',  'NH',   'No-hitters',              'count',  1, 0, 5);
+  st('P_K',   'K',    'Strikeouts (pitcher)',    'count',  1, 0, 1);
+  st('P_H',   'H',    'Hits allowed',            'count', -1, 0, -1);
+  st('P_R',   'R',    'Runs allowed',            'count', -1, 0, 0);
+  st('P_ER',  'ER',   'Earned runs',             'count', -1, 0, -2);
+  st('P_BB',  'BB',   'Walks allowed',           'count', -1, 0, -1);
+  st('P_HBP', 'HBP',  'Hit batters',             'count', -1, 0, -1);
+  st('P_HR',  'HR',   'Home runs allowed',       'count', -1, 0, 0);
+  st('P_WP',  'WP',   'Wild pitches',            'count', -1, 0, 0);
+  st('P_BK',  'BK',   'Balks',                   'count', -1, 0, 0);
+  st('P_ERA', 'ERA',  'Earned run average',      'rate',  -1, 2, 0);
+  st('P_WHIP','WHIP', 'Walks + hits per inning', 'rate',  -1, 2, 0);
+  st('P_K9',  'K/9',  'Strikeouts per 9',        'rate',   1, 2, 0);
+  st('P_BB9', 'BB/9', 'Walks per 9',             'rate',  -1, 2, 0);
+  st('P_H9',  'H/9',  'Hits per 9',              'rate',  -1, 2, 0);
+  st('P_HR9', 'HR/9', 'Home runs per 9',         'rate',  -1, 2, 0);
+  st('P_KBB', 'K/BB', 'Strikeout-to-walk ratio', 'rate',   1, 2, 0);
+  st('P_WPCT','W%',   'Win percentage',          'rate',   1, 3, 0);
+  E.STATS = S;
+  E.STAT_BY_ID = {};
+  S.forEach(function (s) { E.STAT_BY_ID[s.id] = s; });
+
+  // Raw fields that can be summed
+  E.BAT_RAW = ['G','PA','AB','H','2B','3B','HR','R','RBI','BB','IBB','HBP','SO','SB','CS','SF','SH','GIDP'];
+  E.PIT_RAW = ['G','GS','IP','W','L','SV','HLD','BS','QS','CG','SHO','NH','K','H','R','ER','BB','HBP','HR','WP','BK'];
+
+  function d(a, b) { return b > 0 ? a / b : 0; }
+  function n(x) { return +x || 0; }
+
+  /* Derive every batting stat from raw counting fields (also works on summed team totals) */
+  E.batStats = function (b) {
+    b = b || {};
+    var o = {};
+    E.BAT_RAW.forEach(function (k) { o['B_' + k] = n(b[k]); });
+    var s1 = n(b.H) - n(b['2B']) - n(b['3B']) - n(b.HR);
+    o.B_1B = s1;
+    o.B_TB = s1 + 2 * n(b['2B']) + 3 * n(b['3B']) + 4 * n(b.HR);
+    o.B_XBH = n(b['2B']) + n(b['3B']) + n(b.HR);
+    o.B_SBN = n(b.SB) - n(b.CS);
+    var ab = n(b.AB), obpDen = ab + n(b.BB) + n(b.HBP) + n(b.SF);
+    o.B_AVG = d(n(b.H), ab);
+    o.B_OBP = d(n(b.H) + n(b.BB) + n(b.HBP), obpDen);
+    o.B_SLG = d(o.B_TB, ab);
+    o.B_OPS = o.B_OBP + o.B_SLG;
+    return o;
+  };
+  E.pitStats = function (p) {
+    p = p || {};
+    var o = {};
+    E.PIT_RAW.forEach(function (k) { o['P_' + k] = n(p[k]); });
+    var ip = n(p.IP);
+    o.P_SVH = n(p.SV) + n(p.HLD);
+    o.P_ERA = d(n(p.ER) * 9, ip);
+    o.P_WHIP = d(n(p.BB) + n(p.H), ip);
+    o.P_K9 = d(n(p.K) * 9, ip);
+    o.P_BB9 = d(n(p.BB) * 9, ip);
+    o.P_H9 = d(n(p.H) * 9, ip);
+    o.P_HR9 = d(n(p.HR) * 9, ip);
+    o.P_KBB = d(n(p.K), n(p.BB));
+    o.P_WPCT = d(n(p.W), n(p.W) + n(p.L));
+    return o;
+  };
+  /* Convert baseball notation "6.1" (6 and 1/3) into true innings */
+  E.parseIP = function (x) {
+    if (typeof x === 'number' && Number.isInteger(x * 10) === false) return x;
+    var s = String(x); var parts = s.split('.');
+    var whole = parseInt(parts[0], 10) || 0;
+    var frac = parts[1] ? parseInt(parts[1][0], 10) : 0;
+    return whole + (frac === 1 ? 1 / 3 : frac === 2 ? 2 / 3 : 0);
+  };
+  E.fmtIP = function (ip) {
+    var outs = Math.round(ip * 3);
+    return Math.floor(outs / 3) + '.' + (outs % 3);
+  };
+  E.addInto = function (acc, line, fields) {
+    if (!line) return acc;
+    fields.forEach(function (k) { acc[k] = n(acc[k]) + n(line[k]); });
+    return acc;
+  };
+  /* Sum raw lines of many players into team totals */
+  E.sumLines = function (lines) {
+    var bat = {}, pit = {};
+    lines.forEach(function (l) {
+      if (!l) return;
+      E.addInto(bat, l.bat, E.BAT_RAW);
+      E.addInto(pit, l.pit, E.PIT_RAW);
+    });
+    return { bat: bat, pit: pit };
+  };
+  E.allStats = function (line) {
+    var o = {};
+    var b = E.batStats(line && line.bat), p = E.pitStats(line && line.pit);
+    for (var k in b) o[k] = b[k];
+    for (var j in p) o[j] = p[j];
+    return o;
+  };
+  E.fmtStat = function (id, v) {
+    var s = E.STAT_BY_ID[id];
+    if (id === 'P_IP') return E.fmtIP(v);
+    if (!s) return String(v);
+    var out = v.toFixed(s.digits);
+    if (s.digits === 3 && v < 1) out = out.replace(/^0/, '');
+    return out;
+  };
+
+  /* ---------- Positions & lineup slots ---------- */
+  E.POSITIONS = ['C','1B','2B','3B','SS','LF','CF','RF','OF','DH','SP','RP'];
+  E.SLOT_DEFS = {
+    C:  { label: 'Catcher',            accepts: ['C'],                           side: 'H' },
+    '1B': { label: 'First base',       accepts: ['1B'],                          side: 'H' },
+    '2B': { label: 'Second base',      accepts: ['2B'],                          side: 'H' },
+    '3B': { label: 'Third base',       accepts: ['3B'],                          side: 'H' },
+    SS: { label: 'Shortstop',          accepts: ['SS'],                          side: 'H' },
+    MI: { label: 'Middle infield',     accepts: ['2B','SS'],                     side: 'H' },
+    CI: { label: 'Corner infield',     accepts: ['1B','3B'],                     side: 'H' },
+    IF: { label: 'Infield',            accepts: ['1B','2B','3B','SS'],           side: 'H' },
+    LF: { label: 'Left field',         accepts: ['LF'],                          side: 'H' },
+    CF: { label: 'Center field',       accepts: ['CF'],                          side: 'H' },
+    RF: { label: 'Right field',        accepts: ['RF'],                          side: 'H' },
+    OF: { label: 'Outfield',           accepts: ['OF','LF','CF','RF'],           side: 'H' },
+    UT: { label: 'Utility',            accepts: ['C','1B','2B','3B','SS','LF','CF','RF','OF','DH'], side: 'H' },
+    SP: { label: 'Starting pitcher',   accepts: ['SP'],                          side: 'P' },
+    RP: { label: 'Relief pitcher',     accepts: ['RP'],                          side: 'P' },
+    P:  { label: 'Pitcher',            accepts: ['SP','RP'],                     side: 'P' },
+    BN: { label: 'Bench',              accepts: null,                            side: '-', bench: true },
+    IL: { label: 'Injured list',       accepts: null,                            side: '-', bench: true, il: true },
+    NA: { label: 'Minors / not active',accepts: null,                            side: '-', bench: true, minors: true }
+  };
+  E.SLOT_ORDER = ['C','1B','2B','3B','SS','MI','CI','IF','LF','CF','RF','OF','UT','SP','RP','P','BN','IL','NA'];
+
+  /* ---------- Settings schema (defaults) ---------- */
+  function statConfig() {
+    var o = {};
+    S.forEach(function (s) { o[s.id] = { cat: false, pts: s.pts }; });
+    return o;
+  }
+  E.defaultSettings = function () {
+    return {
+      version: 1,
+      general: {
+        name: 'My Baseball League', season: 2027, teams: 12, sport: 'MLB',
+        divisions: { enabled: false, count: 2, names: ['East', 'West', 'Central', 'North'] },
+        commissioner: '', visibility: 'private'
+      },
+      scoring: {
+        type: 'h2h_each',     // h2h_each | h2h_most | h2h_points | season_points | roto | roto_points
+        stats: statConfig(),
+        tieHandling: 'tie',   // H2H category ties: 'tie' | 'home' | 'higherSeed'
+        rotoTies: 'average',  // roto ties: 'average' | 'split' | 'none'
+        minIP: { enabled: false, value: 20, perPeriod: true, penalty: 'forfeitRatios' },
+        maxIP: { enabled: false, value: 80, note: 'stored; needs daily data to enforce' },
+        maxGS: { enabled: false, value: 8,  note: 'stored; needs daily data to enforce' },
+        minAB: { enabled: false, value: 0 },
+        decimalPoints: 1
+      },
+      roster: {
+        slots: { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, MI: 0, CI: 0, IF: 0, LF: 0, CF: 0, RF: 0, OF: 3, UT: 1, SP: 0, RP: 0, P: 9, BN: 5, IL: 3, NA: 0 },
+        minPlayers: 0, maxPlayers: 0,              // 0 = derive from slots
+        eligibility: { minGamesPrev: 20, minGamesCurr: 10, useDH: true, ofSplit: false },
+        positionLimits: {},                         // e.g. { C: 3 } max players rostered at a position
+        lock: 'weekly',                             // weekly | daily | game
+        ilRequiresStatus: true
+      },
+      schedule: {
+        periods: 22, startDate: '2027-03-29', periodDays: 7,
+        customPeriods: [],                           // [{n:1,days:10}, ...] overrides
+        playoffTeams: 6, playoffWeeks: 3, playoffRoundLength: 1,
+        byes: 'top',                                 // top | none
+        reseed: false,
+        consolation: false,
+        divisionGames: 0,                            // 0 = pure round robin
+        allPlay: false,
+        tiebreakers: ['h2h', 'pf', 'catWins'],       // standings tiebreak order
+        playoffTiebreak: 'higherSeed',
+        tradeDeadlinePeriod: 17
+      },
+      waivers: {
+        type: 'faab',          // faab | rolling | reverse | free
+        faabBudget: 100, faabMin: 0, faabIncrement: 1, faabTie: 'priority',
+        waiverDays: 2, claimProcessing: 'daily',
+        newPlayerLock: 1,
+        maxAddsPerPeriod: 0, maxAddsPerSeason: 0, maxClaimsPerPeriod: 0,
+        dropLock: false,
+        freeAgentAfterWaivers: 'fcfs'
+      },
+      trades: {
+        enabled: true, review: 'commissioner', // commissioner | league | none
+        reviewHours: 24, vetoVotes: 4, allowPicks: true, allowFaab: true,
+        maxPicksYears: 2, deadline: true, protectDraftedDays: 0
+      },
+      draft: {
+        type: 'snake',         // snake | linear | third_round_reversal | auction | none
+        rounds: 0,             // 0 = derived from roster size
+        pickSeconds: 90, auctionSeconds: 30, nominationSeconds: 45,
+        order: 'random',       // random | manual | reverseStandings
+        manualOrder: [],
+        auctionBudget: 260, auctionMinBid: 1, auctionIncrement: 1, auctionNominations: 'rotate',
+        tradePicks: true, autoPick: true, queue: true, date: ''
+      },
+      keepers: {
+        enabled: false, maxKeepers: 5,
+        cost: 'round',         // round | salary | none
+        roundEscalation: 1,    // +n rounds earlier each year
+        salaryInflation: 5,    // dollars per year
+        maxYears: 3, undraftedRound: 'last',
+        firstRoundAllowed: true, deadlinePeriod: 0
+      },
+      salaryCap: {
+        enabled: false, cap: 260, minSalary: 1, hardCap: true,
+        contractYearsMax: 3, countIL: false, countMinors: false
+      },
+      playoffsBracket: { seedingBy: 'record' }
+    };
+  };
+
+  /* ---------- Presets ---------- */
+  function setCats(s, ids) { ids.forEach(function (id) { s.scoring.stats[id].cat = true; }); }
+  function setPts(s, map) {
+    for (var k in s.scoring.stats) s.scoring.stats[k].pts = 0;
+    for (var j in map) s.scoring.stats[j].pts = map[j];
+  }
+  E.PRESETS = {
+    roto5x5: { label: 'Roto 5x5 (classic)', build: function () {
+      var s = E.defaultSettings();
+      s.scoring.type = 'roto';
+      setCats(s, ['B_R','B_HR','B_RBI','B_SB','B_AVG','P_W','P_SV','P_K','P_ERA','P_WHIP']);
+      s.roster.slots = { C:2,'1B':1,'2B':1,'3B':1,SS:1,MI:1,CI:1,OF:5,UT:1,SP:0,RP:0,P:9,BN:0,IL:0,NA:0 };
+      s.schedule.periods = 26; s.draft.type = 'auction';
+      s.general.name = 'Roto 5x5 League';
+      return s; } },
+    h2h_each: { label: 'H2H Each Category (6x6)', build: function () {
+      var s = E.defaultSettings();
+      s.scoring.type = 'h2h_each';
+      setCats(s, ['B_R','B_HR','B_RBI','B_SBN','B_OBP','B_SLG','P_IP','P_W','P_QS','P_SVH','P_K','P_ERA','P_WHIP']);
+      s.scoring.minIP.enabled = true; s.scoring.minIP.value = 30;
+      s.general.name = 'H2H Categories League';
+      return s; } },
+    h2h_most: { label: 'H2H Most Categories (12-cat)', build: function () {
+      var s = E.PRESETS.h2h_each.build();
+      s.scoring.type = 'h2h_most';
+      s.general.name = 'H2H Most Categories League';
+      return s; } },
+    h2h_points: { label: 'H2H Points (Fantrax-style)', build: function () {
+      var s = E.defaultSettings();
+      s.scoring.type = 'h2h_points';
+      setPts(s, { B_1B:1, B_2B:2, B_3B:3, B_HR:4, B_R:1, B_RBI:1, B_BB:1, B_HBP:1, B_SB:2, B_CS:-1, B_SO:-0.5,
+                  P_IP:3, P_K:1, P_W:5, P_L:-3, P_SV:5, P_HLD:2, P_ER:-2, P_H:-1, P_BB:-1, P_HBP:-1, P_QS:4 });
+      s.general.name = 'H2H Points League';
+      return s; } },
+    season_points: { label: 'Season-long Points', build: function () {
+      var s = E.PRESETS.h2h_points.build();
+      s.scoring.type = 'season_points';
+      s.schedule.playoffTeams = 0; s.schedule.playoffWeeks = 0;
+      s.general.name = 'Season Points League';
+      return s; } },
+    blank: { label: 'Blank (start from scratch)', build: function () {
+      var s = E.defaultSettings();
+      setPts(s, {});
+      s.general.name = 'Custom League';
+      return s; } }
+  };
+  E.applyPreset = function (key) { return E.PRESETS[key].build(); };
+
+  /* Fill in any keys a saved/imported settings object is missing (deep merge onto defaults) */
+  E.normalizeSettings = function (incoming) {
+    var base = E.defaultSettings();
+    function merge(t, s) {
+      for (var k in s) {
+        if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]) && t[k] && typeof t[k] === 'object' && !Array.isArray(t[k])) merge(t[k], s[k]);
+        else t[k] = s[k];
+      }
+      return t;
+    }
+    return merge(base, incoming || {});
+  };
+
+  /* ---------- Scoring ---------- */
+  E.enabledCats = function (settings) {
+    return E.STATS.filter(function (s) { return settings.scoring.stats[s.id] && settings.scoring.stats[s.id].cat; });
+  };
+  E.pointStats = function (settings) {
+    return E.STATS.filter(function (s) {
+      var c = settings.scoring.stats[s.id];
+      return c && s.kind === 'count' && c.pts !== 0 && c.pts != null;
+    });
+  };
+  /* Fantasy points for one stat set (a player line or a team total) */
+  E.pointsFor = function (line, settings) {
+    var all = E.allStats(line), total = 0, detail = {};
+    E.pointStats(settings).forEach(function (s) {
+      var v = all[s.id] * settings.scoring.stats[s.id].pts;
+      detail[s.id] = v; total += v;
+    });
+    var dp = settings.scoring.decimalPoints;
+    return { total: Math.round(total * Math.pow(10, dp)) / Math.pow(10, dp), detail: detail };
+  };
+
+  /* Head-to-head category result between two team totals */
+  E.compareCats = function (totalsA, totalsB, settings) {
+    var cats = E.enabledCats(settings), a = 0, b = 0, t = 0, rows = [];
+    var minIP = settings.scoring.minIP;
+    var failA = minIP.enabled && E.allStats(totalsA).P_IP < minIP.value;
+    var failB = minIP.enabled && E.allStats(totalsB).P_IP < minIP.value;
+    var sa = E.allStats(totalsA), sb = E.allStats(totalsB);
+    cats.forEach(function (c) {
+      var va = sa[c.id], vb = sb[c.id], w = 0;
+      var ratio = c.side === 'P' && c.kind === 'rate';
+      if (ratio && failA && !failB) w = -1;
+      else if (ratio && failB && !failA) w = 1;
+      else if (ratio && failA && failB) w = 0;
+      else {
+        var diff = (va - vb) * c.dir;
+        w = Math.abs(diff) < 1e-9 ? 0 : (diff > 0 ? 1 : -1);
+      }
+      if (w > 0) a++; else if (w < 0) b++; else t++;
+      rows.push({ id: c.id, a: va, b: vb, w: w });
+    });
+    return { aWins: a, bWins: b, ties: t, rows: rows };
+  };
+
+  /* Roto: rank all teams in each category; returns {teamId: {cats:{id:points}, total}} */
+  E.rotoStandings = function (teamTotals, settings) {
+    var cats = E.enabledCats(settings), ids = Object.keys(teamTotals);
+    var stats = {}; ids.forEach(function (id) { stats[id] = E.allStats(teamTotals[id]); });
+    var out = {}; ids.forEach(function (id) { out[id] = { cats: {}, total: 0 }; });
+    var N = ids.length;
+    cats.forEach(function (c) {
+      var sorted = ids.slice().sort(function (x, y) { return (stats[x][c.id] - stats[y][c.id]) * c.dir; });
+      // sorted ascending in "goodness": worst first, best last
+      var i = 0;
+      while (i < N) {
+        var j = i;
+        while (j + 1 < N && Math.abs(stats[sorted[j + 1]][c.id] - stats[sorted[i]][c.id]) < 1e-9) j++;
+        for (var k = i; k <= j; k++) {
+          var pts;
+          if (settings.scoring.rotoTies === 'none') pts = k + 1;
+          else { var sum = 0; for (var m = i; m <= j; m++) sum += m + 1; pts = sum / (j - i + 1); }
+          out[sorted[k]].cats[c.id] = pts; out[sorted[k]].total += pts;
+        }
+        i = j + 1;
+      }
+    });
+    return out;
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = E;
+})(Engine);
+
+/* ============================================================
+   Baseball league engine, part 2: league state, schedule, standings,
+   playoffs, draft, keepers, waivers, trades, roster validation.
+   ============================================================ */
+(function (E) {
+  'use strict';
+
+  function rng(seed) {                       // small deterministic PRNG so tests are repeatable
+    var s = seed >>> 0 || 123456789;
+    return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  }
+  function shuffle(arr, rand) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  E.rng = rng; E.shuffle = shuffle;
+
+  /* ---------- League state ---------- */
+  E.newLeague = function (settings) {
+    var teams = [];
+    for (var i = 0; i < settings.general.teams; i++) {
+      teams.push({
+        id: 't' + (i + 1), name: 'Team ' + (i + 1), owner: '', division: settings.general.divisions.enabled ? i % settings.general.divisions.count : null,
+        faab: settings.waivers.faabBudget, waiverPriority: i + 1, budget: settings.draft.auctionBudget
+      });
+    }
+    return {
+      settings: settings, teams: teams, players: [],
+      rosters: {},          // teamId -> [{playerId, slot, salary, years, acquired}]
+      draft: { status: 'pending', order: [], picks: [], rounds: 0, nominations: [], auction: null },
+      schedule: [], results: {}, lineups: {}, stats: {},   // stats[period][playerId] = {bat,pit}
+      transactions: [], waiverClaims: [], trades: [], keepers: {}, playoffs: null, currentPeriod: 1
+    };
+  };
+  E.resizeTeams = function (league) {
+    var want = league.settings.general.teams, have = league.teams.length;
+    while (league.teams.length < want) {
+      var i = league.teams.length;
+      league.teams.push({ id: 't' + (i + 1), name: 'Team ' + (i + 1), owner: '', division: null, faab: league.settings.waivers.faabBudget, waiverPriority: i + 1, budget: league.settings.draft.auctionBudget });
+    }
+    if (league.teams.length > want) league.teams.length = want;
+    var dv = league.settings.general.divisions;
+    league.teams.forEach(function (t, i) { t.division = dv.enabled ? (t.division != null && t.division < dv.count ? t.division : i % dv.count) : null; });
+  };
+  E.rosterSize = function (settings) {
+    var slots = settings.roster.slots, total = 0;
+    for (var k in slots) total += slots[k] || 0;
+    return total;
+  };
+  E.activeSlots = function (settings) {
+    var slots = settings.roster.slots, total = 0;
+    for (var k in slots) { var def = E.SLOT_DEFS[k]; if (def && !def.bench) total += slots[k] || 0; }
+    return total;
+  };
+
+  /* ---------- Position eligibility ---------- */
+  E.eligiblePositions = function (player, settings) {
+    var el = settings.roster.eligibility, set = {};
+    (player.pos || []).forEach(function (p) { set[p] = true; });             // primary / listed positions
+    var gp = player.gp || {}, gpPrev = player.gpPrev || {};
+    for (var p in gp) if (gp[p] >= el.minGamesCurr) set[p] = true;
+    for (var q in gpPrev) if (gpPrev[q] >= el.minGamesPrev) set[q] = true;
+    if (el.useDH && (player.pos || []).some(function (x) { return x !== 'SP' && x !== 'RP'; })) set.DH = true;
+    return Object.keys(set);
+  };
+  E.fitsSlot = function (player, slot, settings) {
+    var def = E.SLOT_DEFS[slot];
+    if (!def) return false;
+    if (def.bench) return true;
+    var elig = E.eligiblePositions(player, settings);
+    return elig.some(function (p) { return def.accepts.indexOf(p) >= 0; });
+  };
+
+  /* Check one team's lineup. entries: [{playerId, slot}] */
+  E.validateRoster = function (league, teamId) {
+    var s = league.settings, issues = [], roster = league.rosters[teamId] || [];
+    var counts = {};
+    var pmap = {}; league.players.forEach(function (p) { pmap[p.id] = p; });
+    roster.forEach(function (r) {
+      counts[r.slot] = (counts[r.slot] || 0) + 1;
+      var p = pmap[r.playerId];
+      if (!p) { issues.push('Unknown player ' + r.playerId); return; }
+      if (!E.fitsSlot(p, r.slot, s)) issues.push(p.name + ' is not eligible for ' + r.slot);
+      if (r.slot === 'IL' && s.roster.ilRequiresStatus && !p.injured) issues.push(p.name + ' is in IL but is not marked injured');
+    });
+    for (var k in s.roster.slots) if ((counts[k] || 0) > s.roster.slots[k]) issues.push('Too many players in ' + k + ' (' + counts[k] + '/' + s.roster.slots[k] + ')');
+    var max = s.roster.maxPlayers || E.rosterSize(s);
+    if (roster.length > max) issues.push('Roster has ' + roster.length + ' players, max is ' + max);
+    if (s.roster.minPlayers && roster.length < s.roster.minPlayers) issues.push('Roster has ' + roster.length + ' players, min is ' + s.roster.minPlayers);
+    var lim = s.roster.positionLimits || {};
+    for (var pos in lim) {
+      var c = roster.filter(function (r) { var p = pmap[r.playerId]; return p && (p.pos || []).indexOf(pos) >= 0; }).length;
+      if (lim[pos] && c > lim[pos]) issues.push('Too many ' + pos + ' rostered (' + c + '/' + lim[pos] + ')');
+    }
+    if (s.salaryCap.enabled) {
+      var pay = E.payroll(league, teamId);
+      if (s.salaryCap.hardCap && pay > s.salaryCap.cap) issues.push('Payroll $' + pay + ' is over the $' + s.salaryCap.cap + ' cap');
+    }
+    return issues;
+  };
+  E.payroll = function (league, teamId) {
+    var sc = league.settings.salaryCap, tot = 0;
+    (league.rosters[teamId] || []).forEach(function (r) {
+      if (r.slot === 'IL' && !sc.countIL) return;
+      if (r.slot === 'NA' && !sc.countMinors) return;
+      tot += r.salary || 0;
+    });
+    return tot;
+  };
+
+  /* Automatically fill the best-fit active lineup from a roster (greedy by slot scarcity) */
+  E.autoLineup = function (league, teamId, scoreFn) {
+    var s = league.settings, roster = league.rosters[teamId] || [], pmap = {};
+    league.players.forEach(function (p) { pmap[p.id] = p; });
+    var pool = roster.filter(function (r) { return r.slot !== 'IL' && r.slot !== 'NA'; }).map(function (r) { return r.playerId; });
+    var used = {}, out = [];
+    var order = E.SLOT_ORDER.filter(function (k) { var d = E.SLOT_DEFS[k]; return d && !d.bench; });
+    // fill the scarcest slots first
+    order.sort(function (a, b) {
+      var ca = pool.filter(function (id) { return E.fitsSlot(pmap[id], a, s); }).length / Math.max(1, s.roster.slots[a] || 1);
+      var cb = pool.filter(function (id) { return E.fitsSlot(pmap[id], b, s); }).length / Math.max(1, s.roster.slots[b] || 1);
+      return ca - cb;
+    });
+    order.forEach(function (slot) {
+      for (var i = 0; i < (s.roster.slots[slot] || 0); i++) {
+        var cands = pool.filter(function (id) { return !used[id] && E.fitsSlot(pmap[id], slot, s); });
+        cands.sort(function (x, y) { return (scoreFn ? scoreFn(pmap[y]) - scoreFn(pmap[x]) : 0); });
+        if (cands.length) { used[cands[0]] = true; out.push({ playerId: cands[0], slot: slot }); }
+      }
+    });
+    pool.forEach(function (id) { if (!used[id]) out.push({ playerId: id, slot: 'BN' }); });
+    roster.filter(function (r) { return r.slot === 'IL' || r.slot === 'NA'; }).forEach(function (r) { out.push({ playerId: r.playerId, slot: r.slot }); });
+    return out;
+  };
+
+  /* ---------- Schedule (circle method, supports odd teams, division weighting) ---------- */
+  E.roundRobin = function (ids) {
+    var t = ids.slice(); if (t.length % 2) t.push(null);
+    var n = t.length, rounds = [];
+    for (var r = 0; r < n - 1; r++) {
+      var games = [];
+      for (var i = 0; i < n / 2; i++) {
+        var a = t[i], b = t[n - 1 - i];
+        if (a !== null && b !== null) games.push(r % 2 ? [b, a] : [a, b]);
+        else games.push([a === null ? b : a, null]);          // bye
+      }
+      rounds.push(games);
+      t.splice(1, 0, t.pop());
+    }
+    return rounds;
+  };
+  E.buildSchedule = function (league, seed) {
+    var s = league.settings, ids = league.teams.map(function (t) { return t.id; });
+    var rand = rng(seed || 7), order = shuffle(ids, rand);
+    var weeks = s.schedule.periods - (s.schedule.playoffTeams ? s.schedule.playoffWeeks * s.schedule.playoffRoundLength : 0);
+    if (weeks < 1) weeks = s.schedule.periods;
+    var base;
+    if (s.schedule.divisionGames > 0 && s.general.divisions.enabled) {
+      // each team plays its division rivals extra: divisional rounds are inserted every cycle
+      var groups = {};
+      league.teams.forEach(function (t) { (groups[t.division] = groups[t.division] || []).push(t.id); });
+      var divRounds = [];
+      var perDiv = Object.keys(groups).map(function (k) { return E.roundRobin(groups[k]); });
+      var maxLen = Math.max.apply(null, perDiv.map(function (r) { return r.length; }));
+      for (var i = 0; i < maxLen; i++) divRounds.push([].concat.apply([], perDiv.map(function (r) { return r[i % r.length]; })));
+      var all = E.roundRobin(order);
+      base = [];
+      var ai = 0, di = 0;
+      while (base.length < weeks) {
+        for (var a = 0; a < Math.max(1, all.length - 1) && base.length < weeks; a++) base.push(all[ai++ % all.length]);
+        for (var d = 0; d < s.schedule.divisionGames && base.length < weeks; d++) base.push(divRounds[di++ % divRounds.length]);
+      }
+    } else {
+      var rr = E.roundRobin(order); base = [];
+      for (var w = 0; w < weeks; w++) base.push(rr[w % rr.length]);
+    }
+    league.schedule = base.map(function (games, i) {
+      return { period: i + 1, kind: 'regular', games: games.map(function (g) { return { home: g[0], away: g[1] }; }) };
+    });
+    return league.schedule;
+  };
+
+  /* ---------- Results & standings ---------- */
+  /* result: {period, home, away, homeScore, awayScore, homeCats, awayCats, ties, kind} */
+  E.recordResult = function (league, res) {
+    league.results[res.period] = league.results[res.period] || [];
+    var list = league.results[res.period];
+    var idx = list.findIndex(function (r) { return r.home === res.home && r.away === res.away; });
+    if (idx >= 0) list[idx] = res; else list.push(res);
+  };
+  E.standings = function (league) {
+    var rows = {};
+    league.teams.forEach(function (t) { rows[t.id] = { id: t.id, name: t.name, division: t.division, w: 0, l: 0, t: 0, pf: 0, pa: 0, catW: 0, catL: 0, catT: 0, h2h: {} }; });
+    var type = league.settings.scoring.type;
+    Object.keys(league.results).forEach(function (p) {
+      league.results[p].forEach(function (r) {
+        if (r.kind && r.kind !== 'regular') return;
+        if (!r.away) return;
+        var H = rows[r.home], A = rows[r.away];
+        if (!H || !A) return;
+        H.pf += r.homeScore; H.pa += r.awayScore; A.pf += r.awayScore; A.pa += r.homeScore;
+        if (r.homeCats != null) { H.catW += r.homeCats; H.catL += r.awayCats; H.catT += r.ties || 0; A.catW += r.awayCats; A.catL += r.homeCats; A.catT += r.ties || 0; }
+        var hw = r.homeScore > r.awayScore, aw = r.awayScore > r.homeScore;
+        if (type === 'h2h_each') {      // each category counts as a game in the standings
+          H.w += r.homeCats; H.l += r.awayCats; H.t += r.ties || 0; A.w += r.awayCats; A.l += r.homeCats; A.t += r.ties || 0;
+        } else if (hw) { H.w++; A.l++; } else if (aw) { A.w++; H.l++; } else { H.t++; A.t++; }
+        H.h2h[A.id] = (H.h2h[A.id] || 0) + (hw ? 1 : aw ? -1 : 0);
+        A.h2h[H.id] = (A.h2h[H.id] || 0) + (aw ? 1 : hw ? -1 : 0);
+      });
+    });
+    var list = Object.keys(rows).map(function (k) { var r = rows[k]; var g = r.w + r.l + r.t; r.pct = g ? (r.w + 0.5 * r.t) / g : 0; return r; });
+    var tbs = league.settings.schedule.tiebreakers || [];
+    list.sort(function (a, b) {
+      if (type === 'season_points') return b.pf - a.pf;
+      if (b.pct !== a.pct) return b.pct - a.pct;
+      for (var i = 0; i < tbs.length; i++) {
+        var tb = tbs[i], x = 0;
+        if (tb === 'h2h') x = (b.h2h[a.id] || 0) - (a.h2h[b.id] || 0);
+        if (tb === 'pf') x = b.pf - a.pf;
+        if (tb === 'pa') x = a.pa - b.pa;
+        if (tb === 'catWins') x = b.catW - a.catW;
+        if (tb === 'division') x = (a.division === b.division) ? 0 : 0;
+        if (x) return x;
+      }
+      return a.name < b.name ? -1 : 1;
+    });
+    list.forEach(function (r, i) { r.rank = i + 1; });
+    return list;
+  };
+
+  /* ---------- Playoffs ---------- */
+  function bracketOrder(n) {                // seed order for a power-of-two bracket
+    var seeds = [1];
+    while (seeds.length < n) {
+      var m = seeds.length * 2 + 1, nx = [];
+      seeds.forEach(function (s) { nx.push(s, m - s); });
+      seeds = nx;
+    }
+    return seeds;
+  }
+  E.seedPlayoffs = function (league) {
+    var s = league.settings.schedule, rows = E.standings(league), qualified = rows.slice();
+    if (league.settings.general.divisions.enabled && s.divisionWinnersSeeded) {
+      var winners = {};
+      rows.forEach(function (r) { if (winners[r.division] == null) winners[r.division] = r.id; });
+      var w = rows.filter(function (r) { return winners[r.division] === r.id; });
+      qualified = w.concat(rows.filter(function (r) { return winners[r.division] !== r.id; }));
+    }
+    return qualified.slice(0, s.playoffTeams).map(function (r, i) { return { seed: i + 1, id: r.id }; });
+  };
+  E.buildBracket = function (seeded, byes) {
+    var N = seeded.length, size = 1;
+    while (size < N) size *= 2;
+    var order = bracketOrder(size), bySeed = {};
+    seeded.forEach(function (x) { bySeed[x.seed] = x.id; });
+    var round1 = [];
+    for (var i = 0; i < order.length; i += 2) {
+      var a = bySeed[order[i]] || null, b = bySeed[order[i + 1]] || null;
+      round1.push({ a: a, b: b, bye: !a || !b });
+    }
+    return { size: size, rounds: [round1], teams: N };
+  };
+  E.advanceBracket = function (bracket, winners) {      // winners: array of ids from the last round in order
+    var next = [];
+    for (var i = 0; i < winners.length; i += 2) next.push({ a: winners[i] || null, b: winners[i + 1] || null, bye: !winners[i] || !winners[i + 1] });
+    bracket.rounds.push(next);
+    return bracket;
+  };
+
+  /* ---------- Draft ---------- */
+  E.draftRounds = function (settings) {
+    return settings.draft.rounds || E.rosterSize(settings) - (settings.roster.slots.IL || 0) - (settings.roster.slots.NA || 0);
+  };
+  E.draftDirection = function (type, round) {
+    if (type === 'linear') return 1;
+    if (type === 'third_round_reversal') {
+      if (round === 1) return 1; if (round === 2) return -1; if (round === 3) return -1;
+      return (round % 2 === 0) ? 1 : -1;
+    }
+    return round % 2 ? 1 : -1;
+  };
+  E.buildDraftOrder = function (league, seed) {
+    var s = league.settings, ids = league.teams.map(function (t) { return t.id; });
+    var base;
+    if (s.draft.order === 'manual' && s.draft.manualOrder.length === ids.length) base = s.draft.manualOrder.slice();
+    else if (s.draft.order === 'reverseStandings') base = E.standings(league).map(function (r) { return r.id; }).reverse();
+    else base = shuffle(ids, rng(seed || 11));
+    var rounds = E.draftRounds(s), picks = [], n = base.length, no = 1;
+    for (var r = 1; r <= rounds; r++) {
+      var dir = E.draftDirection(s.draft.type, r), seq = dir === 1 ? base : base.slice().reverse();
+      seq.forEach(function (tid, i) { picks.push({ no: no++, round: r, pick: i + 1, team: tid, owner: tid, playerId: null }); });
+    }
+    league.draft.order = base; league.draft.picks = picks; league.draft.rounds = rounds;
+    return picks;
+  };
+  E.nextPick = function (league) {
+    return league.draft.picks.find(function (p) { return !p.playerId; }) || null;
+  };
+  E.makePick = function (league, playerId, teamId) {
+    var pk = E.nextPick(league);
+    if (!pk) throw new Error('Draft is complete');
+    if (teamId && pk.owner !== teamId) throw new Error('Not this team\'s pick');
+    if (league.draft.picks.some(function (p) { return p.playerId === playerId; })) throw new Error('Player already drafted');
+    pk.playerId = playerId;
+    league.rosters[pk.owner] = league.rosters[pk.owner] || [];
+    league.rosters[pk.owner].push({ playerId: playerId, slot: 'BN', salary: 0, years: 0, acquired: 'draft' });
+    league.draft.status = E.nextPick(league) ? 'live' : 'complete';
+    return pk;
+  };
+  /* Auction rules */
+  E.maxBid = function (league, teamId) {
+    var s = league.settings, t = league.teams.find(function (x) { return x.id === teamId; });
+    var need = E.draftRounds(s) - (league.rosters[teamId] || []).length;
+    return Math.max(0, t.budget - Math.max(0, need - 1) * s.draft.auctionMinBid);
+  };
+  E.validBid = function (league, teamId, amount, current) {
+    var s = league.settings.draft;
+    if (amount < s.auctionMinBid) return 'Minimum bid is $' + s.auctionMinBid;
+    if (current != null && amount < current + s.auctionIncrement) return 'Must raise by at least $' + s.auctionIncrement;
+    if (amount > E.maxBid(league, teamId)) return 'Max bid for this team is $' + E.maxBid(league, teamId);
+    return null;
+  };
+  E.awardAuction = function (league, playerId, teamId, price) {
+    var t = league.teams.find(function (x) { return x.id === teamId; });
+    var err = E.validBid(league, teamId, price, null);
+    if (err) throw new Error(err);
+    t.budget -= price;
+    league.rosters[teamId] = league.rosters[teamId] || [];
+    league.rosters[teamId].push({ playerId: playerId, slot: 'BN', salary: price, years: 1, acquired: 'auction' });
+    league.draft.nominations.push({ playerId: playerId, team: teamId, price: price });
+  };
+
+  /* ---------- Keepers ---------- */
+  E.keeperCost = function (league, entry) {
+    var k = league.settings.keepers;
+    if (k.cost === 'none') return { round: null, salary: 0 };
+    if (k.cost === 'salary') return { salary: (entry.salary || 1) + k.salaryInflation * (entry.years || 0) };
+    var base = entry.draftRound || E.draftRounds(league.settings);
+    return { round: Math.max(1, base - k.roundEscalation) };
+  };
+  E.validateKeepers = function (league, teamId, keeperIds) {
+    var k = league.settings.keepers, issues = [];
+    if (!k.enabled) return ['Keepers are disabled'];
+    if (keeperIds.length > k.maxKeepers) issues.push('Too many keepers (' + keeperIds.length + '/' + k.maxKeepers + ')');
+    var roster = league.rosters[teamId] || [], rounds = {};
+    keeperIds.forEach(function (id) {
+      var e = roster.find(function (r) { return r.playerId === id; });
+      if (!e) { issues.push('Player ' + id + ' is not on the roster'); return; }
+      if (k.maxYears && (e.years || 0) >= k.maxYears) issues.push(id + ' has used all ' + k.maxYears + ' keeper years');
+      var c = E.keeperCost(league, e);
+      if (c.round) {
+        if (c.round === 1 && !k.firstRoundAllowed) issues.push(id + ' would cost a first-round pick');
+        if (rounds[c.round]) issues.push('Two keepers cost the same round (' + c.round + ')');
+        rounds[c.round] = true;
+      }
+    });
+    return issues;
+  };
+
+  /* ---------- Waivers / free agents ---------- */
+  E.ownedIds = function (league) {
+    var o = {};
+    Object.keys(league.rosters).forEach(function (t) { league.rosters[t].forEach(function (r) { o[r.playerId] = t; }); });
+    return o;
+  };
+  /* claims: [{team, add, drop, bid, ts}] -> processed with the league's waiver rules */
+  E.processWaivers = function (league, claims) {
+    var s = league.settings.waivers, log = [], owned = E.ownedIds(league);
+    var teams = {}; league.teams.forEach(function (t) { teams[t.id] = t; });
+    function prio(id) { return teams[id].waiverPriority; }
+    var queue = claims.slice().sort(function (a, b) {
+      if (s.type === 'faab') {
+        if (b.bid !== a.bid) return b.bid - a.bid;
+        if (s.faabTie === 'priority' && prio(a.team) !== prio(b.team)) return prio(a.team) - prio(b.team);
+        return a.ts - b.ts;
+      }
+      if (prio(a.team) !== prio(b.team)) return prio(a.team) - prio(b.team);
+      return a.ts - b.ts;
+    });
+    var winners = {};
+    queue.forEach(function (c) {
+      var t = teams[c.team], res = { claim: c, ok: false, reason: '' };
+      var max = league.settings.roster.maxPlayers || E.rosterSize(league.settings);
+      var roster = league.rosters[c.team] = league.rosters[c.team] || [];
+      if (owned[c.add]) res.reason = 'Player already taken';
+      else if (s.type === 'faab' && c.bid > t.faab) res.reason = 'Bid exceeds remaining budget ($' + t.faab + ')';
+      else if (s.type === 'faab' && c.bid < s.faabMin) res.reason = 'Below the minimum bid';
+      else if (roster.length >= max && !c.drop) res.reason = 'Roster full, no drop given';
+      else if (c.drop && !roster.some(function (r) { return r.playerId === c.drop; })) res.reason = 'Drop player not on roster';
+      else if (s.maxAddsPerSeason && (t.adds || 0) >= s.maxAddsPerSeason) res.reason = 'Season add limit reached';
+      else {
+        if (c.drop) { league.rosters[c.team] = roster = roster.filter(function (r) { return r.playerId !== c.drop; }); delete owned[c.drop]; }
+        roster.push({ playerId: c.add, slot: 'BN', salary: s.type === 'faab' ? 0 : 0, years: 0, acquired: 'waiver' });
+        owned[c.add] = c.team; winners[c.team] = true;
+        if (s.type === 'faab') t.faab -= c.bid;
+        t.adds = (t.adds || 0) + 1;
+        res.ok = true;
+      }
+      log.push(res);
+    });
+    if (s.type === 'rolling') {                     // winners drop to the bottom of the list
+      var order = league.teams.slice().sort(function (a, b) { return a.waiverPriority - b.waiverPriority; });
+      var stay = order.filter(function (t) { return !winners[t.id]; }), go = order.filter(function (t) { return winners[t.id]; });
+      stay.concat(go).forEach(function (t, i) { t.waiverPriority = i + 1; });
+    }
+    return log;
+  };
+  E.setReversePriority = function (league) {       // reverse-standings waiver order
+    var rows = E.standings(league).slice().reverse();
+    rows.forEach(function (r, i) { league.teams.find(function (t) { return t.id === r.id; }).waiverPriority = i + 1; });
+  };
+
+  /* ---------- Trades ---------- */
+  E.validateTrade = function (league, trade) {
+    var s = league.settings.trades, issues = [];
+    if (!s.enabled) return ['Trading is disabled'];
+    if (s.deadline && league.currentPeriod > league.settings.schedule.tradeDeadlinePeriod) issues.push('The trade deadline has passed');
+    ['a', 'b'].forEach(function (side) {
+      var tid = trade[side].team, send = trade[side].players || [];
+      var roster = league.rosters[tid] || [];
+      send.forEach(function (id) { if (!roster.some(function (r) { return r.playerId === id; })) issues.push('Player ' + id + ' is not on ' + tid); });
+      if (!s.allowPicks && (trade[side].picks || []).length) issues.push('Draft pick trading is disabled');
+      if (!s.allowFaab && trade[side].faab) issues.push('FAAB trading is disabled');
+      var t = league.teams.find(function (x) { return x.id === tid; });
+      if (trade[side].faab > t.faab) issues.push(tid + ' does not have $' + trade[side].faab + ' FAAB');
+    });
+    var max = league.settings.roster.maxPlayers || E.rosterSize(league.settings);
+    var ra = (league.rosters[trade.a.team] || []).length - trade.a.players.length + trade.b.players.length;
+    var rb = (league.rosters[trade.b.team] || []).length - trade.b.players.length + trade.a.players.length;
+    if (ra > max) issues.push(trade.a.team + ' would be over the roster limit');
+    if (rb > max) issues.push(trade.b.team + ' would be over the roster limit');
+    return issues;
+  };
+  E.executeTrade = function (league, trade) {
+    var issues = E.validateTrade(league, trade);
+    if (issues.length) throw new Error(issues.join('; '));
+    function move(from, to, ids) {
+      ids.forEach(function (id) {
+        var i = league.rosters[from].findIndex(function (r) { return r.playerId === id; });
+        var e = league.rosters[from].splice(i, 1)[0]; e.slot = 'BN'; e.acquired = 'trade';
+        (league.rosters[to] = league.rosters[to] || []).push(e);
+      });
+    }
+    move(trade.a.team, trade.b.team, trade.a.players);
+    move(trade.b.team, trade.a.team, trade.b.players);
+    [['a', 'b'], ['b', 'a']].forEach(function (p) {
+      var f = trade[p[0]], T = trade[p[1]];
+      (f.picks || []).forEach(function (no) {
+        var pk = league.draft.picks.find(function (x) { return x.no === no; });
+        if (pk) pk.owner = T.team;
+      });
+      if (f.faab) {
+        league.teams.find(function (t) { return t.id === f.team; }).faab -= f.faab;
+        league.teams.find(function (t) { return t.id === T.team; }).faab += f.faab;
+      }
+    });
+    league.transactions.push({ type: 'trade', trade: trade, period: league.currentPeriod });
+  };
+
+  /* ---------- Period scoring ---------- */
+  /* Sum stat lines of a team's starters for one period */
+  E.teamTotals = function (league, teamId, period, lineupOverride) {
+    var lineup = lineupOverride || (league.lineups[period] && league.lineups[period][teamId]) || league.rosters[teamId] || [];
+    var stats = league.stats[period] || {}, lines = [];
+    lineup.forEach(function (r) {
+      var def = E.SLOT_DEFS[r.slot];
+      if (def && def.bench) return;
+      if (stats[r.playerId]) lines.push(stats[r.playerId]);
+    });
+    return E.sumLines(lines);
+  };
+  /* Score all matchups of a period under the active scoring type */
+  E.scorePeriod = function (league, period) {
+    var s = league.settings, type = s.scoring.type, sched = league.schedule[period - 1];
+    if (!sched) return [];
+    var out = [];
+    sched.games.forEach(function (g) {
+      if (!g.away) return;
+      var ta = E.teamTotals(league, g.home, period), tb = E.teamTotals(league, g.away, period);
+      var res = { period: period, home: g.home, away: g.away, kind: sched.kind || 'regular' };
+      if (type === 'h2h_points' || type === 'season_points') {
+        res.homeScore = E.pointsFor(ta, s).total; res.awayScore = E.pointsFor(tb, s).total;
+      } else {
+        var c = E.compareCats(ta, tb, s);
+        res.homeCats = c.aWins; res.awayCats = c.bWins; res.ties = c.ties; res.rows = c.rows;
+        if (type === 'h2h_most') {
+          res.homeScore = c.aWins > c.bWins ? 1 : c.aWins < c.bWins ? 0 : 0.5;
+          res.awayScore = c.bWins > c.aWins ? 1 : c.bWins < c.aWins ? 0 : 0.5;
+          if (res.homeScore === 0.5 && s.scoring.tieHandling === 'home') { res.homeScore = 1; res.awayScore = 0; }
+        } else { res.homeScore = c.aWins + 0.5 * c.ties; res.awayScore = c.bWins + 0.5 * c.ties; }
+      }
+      out.push(res);
+      E.recordResult(league, res);
+    });
+    return out;
+  };
+  /* Season-long roto standings from cumulative stats of all periods */
+  E.rotoFromSeason = function (league) {
+    var totals = {};
+    league.teams.forEach(function (t) { totals[t.id] = { bat: {}, pit: {} }; });
+    Object.keys(league.stats).forEach(function (p) {
+      league.teams.forEach(function (t) {
+        var x = E.teamTotals(league, t.id, +p);
+        E.addInto(totals[t.id].bat, x.bat, E.BAT_RAW); E.addInto(totals[t.id].pit, x.pit, E.PIT_RAW);
+      });
+    });
+    return { totals: totals, table: E.rotoStandings(totals, league.settings) };
+  };
+
+  /* ---------- Sample player pool for testing and demos (clearly synthetic) ---------- */
+  E.samplePlayers = function (count, seed) {
+    var rand = rng(seed || 99), players = [];
+    var mix = [['C', 0.07], ['1B', 0.07], ['2B', 0.07], ['3B', 0.07], ['SS', 0.07], ['OF', 0.21], ['SP', 0.28], ['RP', 0.16]];
+    var first = ['Alex','Ben','Carlos','Diego','Eli','Felix','Gus','Hugo','Ivan','Jon','Kai','Luis','Marco','Nico','Omar','Pablo','Quinn','Raul','Sam','Tomas'];
+    var last = ['Alvarez','Brooks','Castillo','Duran','Evans','Flores','Garcia','Hayes','Ibarra','Jensen','Kim','Lopez','Mora','Nunez','Ortiz','Perez','Quispe','Rojas','Silva','Torres'];
+    for (var i = 0; i < count; i++) {
+      var r = rand(), acc = 0, pos = 'OF';
+      for (var m = 0; m < mix.length; m++) { acc += mix[m][1]; if (r <= acc) { pos = mix[m][0]; break; } }
+      var q = 0.55 + 0.9 * Math.pow(rand(), 1.6);          // talent factor
+      var p = { id: 'p' + (i + 1), name: first[Math.floor(rand() * first.length)] + ' ' + last[Math.floor(rand() * last.length)], team: 'SYN', pos: [pos], sample: true, rank: i + 1, gp: {}, injured: false };
+      if (rand() < 0.12 && pos !== 'SP' && pos !== 'RP') p.pos.push(['1B','2B','3B','SS','OF'][Math.floor(rand() * 5)]);
+      p.proj = (pos === 'SP' || pos === 'RP') ? { pit: projPit(pos, q, rand) } : { bat: projBat(pos, q, rand) };
+      players.push(p);
+    }
+    players.sort(function (a, b) { return value(b) - value(a); });
+    players.forEach(function (p, i) { p.rank = i + 1; });
+    return players;
+    function value(p) {
+      var l = p.proj; return l.bat ? l.bat.HR * 4 + l.bat.R + l.bat.RBI + l.bat.SB * 2 + l.bat.H : l.pit.K + l.pit.W * 5 + l.pit.SV * 5 - l.pit.ER * 2 + l.pit.IP * 2;
+    }
+  };
+  function projBat(pos, q, rand) {
+    var ab = Math.round(520 * q + rand() * 40), avg = 0.22 + 0.07 * q + rand() * 0.02, h = Math.round(ab * avg);
+    var hr = Math.round((8 + 24 * q) * (0.7 + rand() * 0.6)), d2 = Math.round(h * 0.2), d3 = Math.round(h * 0.02);
+    return { G: Math.round(ab / 3.9), PA: Math.round(ab * 1.12), AB: ab, H: h, '2B': d2, '3B': d3, HR: hr, R: Math.round(55 + 40 * q * (0.7 + rand() * 0.6)), RBI: Math.round(50 + 45 * q * (0.7 + rand() * 0.6)),
+             BB: Math.round(35 + 40 * rand() * q), IBB: 2, HBP: 4, SO: Math.round(90 + 80 * rand()), SB: Math.round(rand() < 0.3 ? 15 + 25 * rand() : 3 * rand()), CS: 3, SF: 4, SH: 0, GIDP: 10 };
+  }
+  function projPit(pos, q, rand) {
+    var sp = pos === 'SP', ip = sp ? 120 + 70 * q * (0.7 + rand() * 0.5) : 50 + 25 * rand();
+    var era = 5.2 - 1.9 * q + rand() * 0.5, er = Math.round(ip * era / 9);
+    var k = Math.round(ip * (sp ? 0.8 + 0.3 * q : 1.0 + 0.3 * rand()));
+    return { G: sp ? 30 : 60, GS: sp ? 30 : 0, IP: Math.round(ip * 3) / 3, W: Math.round(sp ? 7 + 8 * q * rand() + 3 : 3 * rand() + 2), L: Math.round(5 + 5 * rand()), SV: sp ? 0 : Math.round(rand() < 0.35 ? 15 + 25 * rand() : 3 * rand()),
+             HLD: sp ? 0 : Math.round(rand() * 12), BS: 2, QS: sp ? Math.round(10 + 10 * q * rand()) : 0, CG: 0, SHO: 0, NH: 0, K: k, H: Math.round(ip * (1.05 - 0.2 * q + 0.1 * rand())), R: er + 4,
+             ER: er, BB: Math.round(ip * (0.28 - 0.1 * q + 0.1 * rand() * 0.3)), HBP: 4, HR: Math.round(ip * 0.13), WP: 3, BK: 0 };
+  }
+  /* Weekly stat line scaled from a season projection (with noise) for simulations */
+  E.simulateWeek = function (player, rand, weeks) {
+    var f = (1 / (weeks || 26)) * (0.4 + 1.2 * rand()), out = {};
+    ['bat', 'pit'].forEach(function (side) {
+      if (!player.proj[side]) return;
+      out[side] = {};
+      for (var k in player.proj[side]) {
+        var v = player.proj[side][k] * f;
+        out[side][k] = (k === 'IP') ? Math.round(v * 3) / 3 : Math.floor(v + rand());   // stochastic rounding keeps totals unbiased
+      }
+    });
+    return out;
+  };
+
+
+  /* ---------- Rank players by the league's own scoring ----------
+     Points leagues: season points. Category leagues: sum of z-scores over the enabled categories
+     (rates are weighted by playing time). No positional scarcity adjustment. */
+  E.rankPlayers = function (players, settings) {
+    var type = settings.scoring.type, val = {}, stats = {};
+    players.forEach(function (p) { val[p.id] = 0; stats[p.id] = E.allStats(p.proj || {}); });
+    if (type === 'h2h_points' || type === 'season_points') {
+      players.forEach(function (p) { val[p.id] = E.pointsFor(p.proj || {}, settings).total; });
+    } else {
+      var pools = {
+        B: players.filter(function (p) { return p.proj && p.proj.bat && p.proj.bat.AB >= 200; }),
+        P: players.filter(function (p) { return p.proj && p.proj.pit && p.proj.pit.IP >= 50; })
+      };
+      E.enabledCats(settings).forEach(function (c) {
+        var pool = pools[c.side]; if (!pool.length) return;
+        var xs = pool.map(function (p) { return stats[p.id][c.id]; });
+        var mean = xs.reduce(function (a, b) { return a + b; }, 0) / xs.length;
+        var sd = Math.sqrt(xs.reduce(function (a, x) { return a + (x - mean) * (x - mean); }, 0) / xs.length);
+        if (!sd) return;
+        var volId = c.kind === 'rate' ? (c.side === 'B' ? 'B_AB' : (c.id === 'P_WPCT' ? 'P_W' : 'P_IP')) : null;
+        var meanVol = volId ? pool.reduce(function (a, p) { return a + stats[p.id][volId]; }, 0) / pool.length : 1;
+        players.forEach(function (p) {
+          if (!p.proj || !p.proj[c.side === 'B' ? 'bat' : 'pit']) return;
+          var z = (stats[p.id][c.id] - mean) / sd * c.dir;
+          if (volId && meanVol) z *= stats[p.id][volId] / meanVol;
+          val[p.id] += z;
+        });
+      });
+    }
+    players.sort(function (a, b) { return val[b.id] - val[a.id]; });
+    players.forEach(function (p, i) { p.rank = i + 1; });
+    return players;
+  };
+
+
+  /* ---------- Need-aware auto-pick ----------
+     Best-ranked available player who fits a starting slot the team has not filled yet;
+     once the lineup is full, simply the best-ranked player. Keeps auto-drafted rosters legal. */
+  E.openSlots = function (league, teamId) {
+    var s = league.settings, lineup = E.autoLineup(league, teamId, function (p) { return -(p.rank || 9999); }), filled = {}, open = [];
+    lineup.forEach(function (x) { if (!E.SLOT_DEFS[x.slot].bench) filled[x.slot] = (filled[x.slot] || 0) + 1; });
+    E.SLOT_ORDER.forEach(function (k) {
+      var def = E.SLOT_DEFS[k]; if (def.bench) return;
+      for (var i = (filled[k] || 0); i < (s.roster.slots[k] || 0); i++) open.push(k);
+    });
+    return open;
+  };
+  E.autoPickFor = function (league, teamId, available) {
+    var open = E.openSlots(league, teamId), s = league.settings;
+    if (open.length) {
+      var fit = available.find(function (p) { return open.some(function (k) { return E.fitsSlot(p, k, s); }); });
+      if (fit) return fit;
+    }
+    return available[0];
+  };
+
+  if (typeof module !== 'undefined' && module.exports) { module.exports = E; }
+})(typeof Engine !== 'undefined' ? Engine : (global.Engine = {}));
+
+/* ============================================================
+   UI core: state, storage, DOM helpers, tab routing
+   ============================================================ */
+var App = { league: null, tab: 'settings', sub: {}, ui: {} };
+var KEY = 'diamond-commissioner-v1';
+
+/* ---------- DOM helper (all text goes through textContent) ---------- */
+function h(tag, attrs) {
+  var el = document.createElement(tag), kids = Array.prototype.slice.call(arguments, 2);
+  if (attrs) for (var k in attrs) {
+    var v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'on') for (var ev in v) el.addEventListener(ev, v[ev]);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = !!v;
+    else if (k === 'disabled' || k === 'selected' || k === 'hidden') el[k] = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  (function add(list) {
+    list.forEach(function (c) {
+      if (c == null || c === false) return;
+      if (Array.isArray(c)) return add(c);
+      el.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
+    });
+  })(kids);
+  return el;
+}
+function $(sel, root) { return (root || document).querySelector(sel); }
+function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+
+/* ---------- settings path access: 'scoring.minIP.value' ---------- */
+function getPath(o, path) { return path.split('.').reduce(function (a, k) { return a == null ? a : a[k]; }, o); }
+function setPath(o, path, v) {
+  var ks = path.split('.'), last = ks.pop(), t = ks.reduce(function (a, k) { return a[k]; }, o);
+  t[last] = v;
+}
+
+/* ---------- Storage: localStorage autosave, wrapped because it may be unavailable ---------- */
+var saveTimer = null;
+function saveNow() {
+  try { localStorage.setItem(KEY, JSON.stringify(App.league)); setStatus('Saved in this browser ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })); }
+  catch (e) { setStatus('Not saved: browser storage is unavailable. Use Backup to keep your league.'); }
+}
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); setStatus('Unsaved changes...'); }
+function loadSaved() {
+  try { var raw = localStorage.getItem(KEY); if (raw) { var L = JSON.parse(raw); L.settings = Engine.normalizeSettings(L.settings); return L; } } catch (e) {}
+  return null;
+}
+function setStatus(t) { var s = $('#status'); if (s) s.textContent = t; }
+function toast(msg) {
+  var old = document.querySelector('.toast'); if (old) old.remove();
+  var t = h('div', { class: 'toast', role: 'status' }, msg); document.body.appendChild(t);
+  setTimeout(function () { t.remove(); }, 2600);
+}
+function newLeagueFrom(settings) {
+  var L = Engine.newLeague(settings);
+  L.players = []; return L;
+}
+
+/* ---------- Small field builders bound to league.settings paths ---------- */
+function bind(path, opts) {
+  opts = opts || {};
+  var S = App.league.settings, cur = getPath(S, path);
+  function done() { save(); if (opts.rerender) render(); if (opts.after) opts.after(); }
+  if (opts.type === 'check') {
+    return h('input', { type: 'checkbox', checked: cur, on: { change: function (e) { setPath(S, path, e.target.checked); done(); } } });
+  }
+  if (opts.options) {
+    var sel = h('select', { on: { change: function (e) {
+      var v = e.target.value; if (opts.num) v = +v; if (opts.bool) v = v === 'true'; setPath(S, path, v); done(); } } },
+      opts.options.map(function (o) { var val = Array.isArray(o) ? o[0] : o, lab = Array.isArray(o) ? o[1] : o; return h('option', { value: val, selected: String(val) === String(cur) }, lab); }));
+    return sel;
+  }
+  var num = opts.type === 'number';
+  return h('input', { type: num ? 'number' : (opts.type || 'text'), value: cur == null ? '' : cur, min: opts.min, max: opts.max, step: opts.step,
+    on: { change: function (e) {
+      var v = e.target.value; if (num) { v = parseFloat(v); if (isNaN(v)) v = 0; if (opts.min != null && v < opts.min) v = opts.min; if (opts.max != null && v > opts.max) v = opts.max; e.target.value = v; }
+      setPath(S, path, v); done(); } } });
+}
+function field(label, path, opts) {
+  opts = opts || {};
+  var ctl = bind(path, opts);
+  if (opts.type === 'check') return h('label', { class: 'f row' }, ctl, h('span', null, label), opts.hint ? h('span', { class: 'hint' }, opts.hint) : null);
+  return h('label', { class: 'f' }, h('span', null, label), ctl, opts.hint ? h('span', { class: 'hint' }, opts.hint) : null);
+}
+function note(text, kind) { return h('div', { class: 'note' + (kind ? ' ' + kind : '') }, text); }
+function table(headers, rows, opts) {
+  opts = opts || {};
+  return h('div', { class: 'tablewrap', style: opts.maxHeight ? 'max-height:' + opts.maxHeight + 'px;overflow:auto' : null },
+    h('table', null, h('thead', null, h('tr', null, headers.map(function (x) {
+      var isObj = x && typeof x === 'object' && !x.nodeType; return h('th', { class: isObj && x.n ? 'n' : null }, isObj ? x.t : x); }))),
+      h('tbody', null, rows)));
+}
+function teamName(id) { var t = App.league.teams.find(function (x) { return x.id === id; }); return t ? t.name : '-'; }
+function playerById(id) { return App.league.players.find(function (p) { return p.id === id; }); }
+function pmap() { var m = {}; App.league.players.forEach(function (p) { m[p.id] = p; }); return m; }
+function teamSelect(value, onchange, id) {
+  return h('select', { id: id, on: { change: function (e) { onchange(e.target.value); } } },
+    App.league.teams.map(function (t) { return h('option', { value: t.id, selected: t.id === value }, t.name); }));
+}
+function periodList() {
+  var n = App.league.schedule.length || App.league.settings.schedule.periods, out = [];
+  for (var i = 1; i <= n; i++) out.push(i); return out;
+}
+
+/* ---------- Tabs ---------- */
+var TABS = [
+  ['settings', 'Settings'], ['teams', 'Teams'], ['players', 'Players'], ['draft', 'Draft'], ['rosters', 'Rosters'],
+  ['matchups', 'Matchups'], ['standings', 'Standings'], ['playoffs', 'Playoffs'], ['moves', 'Waivers & trades']
+];
+var RENDERERS = {};
+function render() {
+  var nav = clear($('#tabs'));
+  TABS.forEach(function (t) {
+    nav.appendChild(h('button', { role: 'tab', 'aria-selected': App.tab === t[0] ? 'true' : 'false', on: { click: function () { App.tab = t[0]; try { history.replaceState(null, '', '#' + t[0]); } catch (e) {} render(); window.scrollTo(0, 0); } } }, t[1]));
+  });
+  var main = clear($('#main'));
+  var s = App.league.settings;
+  $('#brand-sub').textContent = s.general.name + ' · ' + s.general.season + ' · ' + s.general.teams + ' teams · ' + scoringLabel(s.scoring.type);
+  RENDERERS[App.tab](main);
+}
+function scoringLabel(t) {
+  return { h2h_each: 'H2H each category', h2h_most: 'H2H most categories', h2h_points: 'H2H points', season_points: 'Season points', roto: 'Rotisserie' }[t] || t;
+}
+
+
+/* ---------- Real MLB data (mlb-2025.json, published beside the page) ---------- */
+function mlbToPlayers(data) {
+  return data.players.map(function (r) {
+    var p = { id: r.id, name: r.name, team: r.team, pos: [r.pos], gp: {}, gpPrev: r.gp || {}, injured: false, born: r.born, bats: r.bats, throws: r.throws, mlb: true, proj: {} };
+    if (r.bat) p.proj.bat = r.bat; if (r.pit) p.proj.pit = r.pit;
+    return p;
+  });
+}
+function loadMlbData() {
+  return fetch('mlb-2025.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (data) {
+    var L = App.league, owned = Engine.ownedIds(L), keep = L.players.filter(function (p) { return owned[p.id]; }), have = {};
+    keep.forEach(function (p) { have[p.id] = true; });
+    L.players = keep.concat(mlbToPlayers(data).filter(function (p) { return !have[p.id]; }));
+    L.dataMeta = data.meta; L.mlbTeams = data.teams;
+    Engine.rankPlayers(L.players, L.settings);
+    save(); return { loaded: data.players.length, keptRostered: keep.length };
+  });
+}
+
+function boot() {
+  App.league = loadSaved();
+  var fresh = !App.league;
+  if (fresh) { App.league = newLeagueFrom(Engine.applyPreset('h2h_each')); App.league.players = []; }
+  var L = App.league;
+  var hash = (location.hash || '').replace('#', '');
+  if (RENDERERS[hash]) App.tab = hash;
+  window.addEventListener('hashchange', function () { var x = location.hash.replace('#', ''); if (RENDERERS[x] && x !== App.tab) { App.tab = x; render(); } });
+  render();
+  if (fresh) saveNow();
+  var onlySamples = L.players.every(function (p) { return p.sample; }), noRosters = Object.keys(L.rosters).every(function (k) { return !L.rosters[k].length; });
+  if (!L.dataMeta && onlySamples && noRosters) {            // new league, or one that only holds the synthetic samples: use real players
+    setStatus('Loading MLB players...');
+    loadMlbData().then(function (r) { render(); toast(r.loaded + ' real MLB players loaded'); saveNow(); },
+      function () { if (!L.players.length) { L.players = Engine.samplePlayers(320, 5); save(); render(); } setStatus('MLB data file not found, using sample players'); });
+  }
+}
+
+/* ============================================================
+   Settings tab: every league rule, grouped like Fantrax's commissioner tools
+   ============================================================ */
+var SETTINGS_SECTIONS = [
+  ['general', 'General'], ['scoring', 'Scoring'], ['roster', 'Roster & lineups'], ['schedule', 'Schedule & playoffs'],
+  ['waivers', 'Waivers & free agents'], ['trades', 'Trades'], ['draft', 'Draft'], ['keepers', 'Keepers & salary cap'], ['backup', 'Backup & share']
+];
+RENDERERS.settings = function (main) {
+  var sec = App.sub.settings || 'general';
+  var side = h('div', { class: 'side', role: 'tablist' }, SETTINGS_SECTIONS.map(function (s) {
+    return h('button', { class: 'btn ghost' + (sec === s[0] ? ' on' : ''), on: { click: function () { App.sub.settings = s[0]; render(); } } }, s[1]);
+  }));
+  var body = h('div', { class: 'stack' });
+  SECTION_FN[sec](body);
+  main.appendChild(h('div', { class: 'split' }, side, body));
+};
+var SECTION_FN = {};
+
+/* ---------- General ---------- */
+SECTION_FN.general = function (box) {
+  var L = App.league, S = L.settings, presetKey = 'h2h_each';
+  var presetSel = h('select', { id: 'preset' }, Object.keys(Engine.PRESETS).map(function (k) { return h('option', { value: k }, Engine.PRESETS[k].label); }));
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'League'),
+    h('div', { class: 'grid' },
+      field('League name', 'general.name', { rerender: true }),
+      field('Season', 'general.season', { type: 'number', min: 1990, max: 2100 }),
+      field('Number of teams', 'general.teams', { type: 'number', min: 2, max: 30, after: function () { Engine.resizeTeams(L); render(); } }),
+      field('Commissioner', 'general.commissioner'),
+      field('Visibility', 'general.visibility', { options: [['private', 'Private (invite only)'], ['public', 'Public']] })),
+    h('div', { class: 'stack', style: 'margin-top:14px' },
+      field('Use divisions', 'general.divisions.enabled', { type: 'check', after: function () { Engine.resizeTeams(L); render(); } }),
+      S.general.divisions.enabled ? h('div', { class: 'grid' }, field('Number of divisions', 'general.divisions.count', { type: 'number', min: 2, max: 4, after: function () { Engine.resizeTeams(L); render(); } }),
+        h('p', { class: 'hint' }, 'Assign teams to divisions in the Teams tab. Division names: ' + S.general.divisions.names.slice(0, S.general.divisions.count).join(', ') + '.')) : null)));
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Start from a preset'),
+    h('p', { class: 'muted small' }, 'A preset replaces scoring, roster, schedule, waiver, trade and draft rules. Your teams, players and results stay.'),
+    h('div', { class: 'toolbar', style: 'margin-top:10px' },
+      h('label', { class: 'f' }, h('span', null, 'Preset'), presetSel),
+      h('button', { class: 'btn primary', on: { click: function () {
+        var keep = { name: S.general.name, season: S.general.season, teams: S.general.teams, commissioner: S.general.commissioner, visibility: S.general.visibility };
+        var ns = Engine.applyPreset(presetSel.value); for (var k in keep) ns.general[k] = keep[k];
+        L.settings = ns; Engine.resizeTeams(L); save(); toast('Preset applied'); render(); } } }, 'Apply preset'))));
+};
+
+/* ---------- Scoring ---------- */
+var CAT_TYPES = ['h2h_each', 'h2h_most', 'roto'];
+SECTION_FN.scoring = function (box) {
+  var S = App.league.settings, type = S.scoring.type, isCat = CAT_TYPES.indexOf(type) >= 0;
+  var info = {
+    h2h_each: 'Every category is its own win, loss or tie each week. Standings count category wins.',
+    h2h_most: 'Win more categories than your opponent to win the week. One win or loss per matchup.',
+    h2h_points: 'Each stat earns points. The team with more points wins the week.',
+    season_points: 'Each stat earns points and the season total decides the standings. No matchups needed.',
+    roto: 'Teams rank in every category over the whole season. Rank points add up to the standings.'
+  };
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Scoring type'),
+    h('div', { class: 'grid' },
+      field('Scoring type', 'scoring.type', { rerender: true, options: [['h2h_each', 'H2H each category'], ['h2h_most', 'H2H most categories'], ['h2h_points', 'H2H points'], ['season_points', 'Season-long points'], ['roto', 'Rotisserie']] }),
+      isCat ? null : field('Decimals in point totals', 'scoring.decimalPoints', { type: 'number', min: 0, max: 3 }),
+      type === 'roto' ? field('Roto ties', 'scoring.rotoTies', { options: [['average', 'Average the tied ranks'], ['none', 'Break ties by order']] }) : null,
+      (type === 'h2h_most') ? field('Even category split', 'scoring.tieHandling', { options: [['tie', 'Count as a tie'], ['home', 'Home team wins']] }) : null),
+    h('p', { class: 'muted small', style: 'margin-top:8px' }, info[type])));
+
+  if (isCat) {
+    var cnt = Engine.enabledCats(S).length;
+    box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Pitching and lineup limits'),
+      h('div', { class: 'grid' },
+        field('Minimum innings per period', 'scoring.minIP.enabled', { type: 'check', hint: 'Below the minimum, the team loses pitching ratio categories (ERA, WHIP, K/9...).', rerender: true }),
+        S.scoring.minIP.enabled ? field('Minimum IP', 'scoring.minIP.value', { type: 'number', min: 0 }) : null,
+        field('Maximum innings per period', 'scoring.maxIP.enabled', { type: 'check', hint: 'Stored. Enforced once daily stats are supported.' }),
+        field('Max IP', 'scoring.maxIP.value', { type: 'number', min: 0 }),
+        field('Maximum starts per period', 'scoring.maxGS.enabled', { type: 'check', hint: 'Stored. Enforced once daily stats are supported.' }),
+        field('Max GS', 'scoring.maxGS.value', { type: 'number', min: 0 }))));
+  }
+  box.appendChild(statTables(S, type, isCat));
+};
+function statTables(S, type, isCat) {
+  var q = App.ui.statFilter || '', onlyOn = !!App.ui.statOnlyOn;
+  var wrap = h('div', { class: 'panel stack' });
+  var enabledCount = isCat ? Engine.enabledCats(S).length : Engine.pointStats(S).length;
+  wrap.appendChild(h('div', { class: 'bar' }, h('h3', null, isCat ? 'Categories (' + enabledCount + ' on)' : 'Point values (' + enabledCount + ' stats scored)'),
+    h('div', { class: 'actions' },
+      h('input', { type: 'text', placeholder: 'Filter stats', value: q, 'aria-label': 'Filter stats', on: { change: function (e) { App.ui.statFilter = e.target.value; render(); } } }),
+      h('label', { class: 'f row' }, h('input', { type: 'checkbox', checked: onlyOn, on: { change: function (e) { App.ui.statOnlyOn = e.target.checked; render(); } } }), h('span', null, 'Only enabled')),
+      isCat ? h('button', { class: 'btn', on: { click: function () { Engine.STATS.forEach(function (s) { S.scoring.stats[s.id].cat = false; }); save(); render(); } } }, 'Clear all')
+            : h('button', { class: 'btn', on: { click: function () { Engine.STATS.forEach(function (s) { S.scoring.stats[s.id].pts = 0; }); save(); render(); } } }, 'Zero all'))));
+  [['B', 'Batting'], ['P', 'Pitching']].forEach(function (side) {
+    var rows = Engine.STATS.filter(function (s) {
+      if (s.side !== side[0]) return false;
+      if (!isCat && s.kind === 'rate') return false;
+      var c = S.scoring.stats[s.id];
+      if (onlyOn && !(isCat ? c.cat : c.pts)) return false;
+      var hay = (s.label + ' ' + s.name).toLowerCase();
+      return !q || hay.indexOf(q.toLowerCase()) >= 0;
+    }).map(function (s) {
+      var c = S.scoring.stats[s.id];
+      var ctl = isCat
+        ? h('input', { type: 'checkbox', checked: c.cat, 'aria-label': s.name, on: { change: function (e) { c.cat = e.target.checked; save(); render(); } } })
+        : h('input', { type: 'number', step: '0.1', value: c.pts, 'aria-label': s.name + ' points', on: { change: function (e) { c.pts = parseFloat(e.target.value) || 0; save(); } } });
+      var nodata = App.league.dataMeta && App.league.dataMeta.notInData.indexOf(s.id) >= 0;
+      return h('tr', null, h('td', null, h('b', null, s.label)), h('td', { class: 'muted' }, s.name, nodata ? h('span', { class: 'pill warn', style: 'margin-left:8px' }, 'not in MLB data') : null),
+        h('td', null, s.kind === 'rate' ? h('span', { class: 'pill' }, 'rate') : null),
+        h('td', null, s.dir < 0 ? h('span', { class: 'pill' }, 'lower is better') : null), h('td', null, ctl));
+    });
+    wrap.appendChild(h('div', null, h('h3', { style: 'font-size:16px;margin-bottom:6px' }, side[1]),
+      rows.length ? table(['Stat', 'Name', '', '', isCat ? 'Use' : 'Points'], rows) : h('div', { class: 'empty' }, 'No stats match.')));
+  });
+  if (isCat) wrap.appendChild(note('Derived stats such as 1B, TB, XBH, SB-CS, SV+H and every rate are computed from the counting stats you import.', 'info'));
+  return wrap;
+}
+
+/* ---------- Roster & lineups ---------- */
+SECTION_FN.roster = function (box) {
+  var L = App.league, S = L.settings, slots = S.roster.slots;
+  var active = Engine.activeSlots(S), total = Engine.rosterSize(S);
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Lineup slots'),
+    h('p', { class: 'muted small' }, 'Set how many of each slot a team starts. Set a slot to 0 to remove it. ' + active + ' active, ' + (total - active) + ' bench / IL / minors, ' + total + ' total.'),
+    h('div', { class: 'grid', style: 'margin-top:10px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))' },
+      Engine.SLOT_ORDER.map(function (k) {
+        var def = Engine.SLOT_DEFS[k];
+        return h('label', { class: 'f' }, h('span', null, k + ' - ' + def.label),
+          h('input', { type: 'number', min: 0, max: 30, value: slots[k] || 0, on: { change: function (e) { slots[k] = Math.max(0, parseInt(e.target.value, 10) || 0); save(); render(); } } }));
+      }))));
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Roster limits and eligibility'),
+    h('div', { class: 'grid' },
+      field('Max players (0 = total of all slots)', 'roster.maxPlayers', { type: 'number', min: 0 }),
+      field('Min players (0 = none)', 'roster.minPlayers', { type: 'number', min: 0 }),
+      field('Games for eligibility, last season', 'roster.eligibility.minGamesPrev', { type: 'number', min: 1, hint: 'Games at a position last season to gain that position.' }),
+      field('Games for eligibility, this season', 'roster.eligibility.minGamesCurr', { type: 'number', min: 1 }),
+      field('Lineup lock', 'roster.lock', { options: [['weekly', 'Weekly (locks at period start)'], ['daily', 'Daily'], ['game', 'Per game']], hint: 'Only weekly lineups are scored for now.' }),
+      field('Every hitter can fill DH/UT', 'roster.eligibility.useDH', { type: 'check' }),
+      field('IL needs an injured player', 'roster.ilRequiresStatus', { type: 'check' }))));
+  var lim = S.roster.positionLimits;
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Position limits'),
+    h('p', { class: 'muted small' }, 'Cap how many players of one position a team may roster (0 = no cap).'),
+    h('div', { class: 'grid', style: 'margin-top:10px;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))' },
+      ['C', '1B', '2B', '3B', 'SS', 'OF', 'SP', 'RP'].map(function (p) {
+        return h('label', { class: 'f' }, h('span', null, p), h('input', { type: 'number', min: 0, value: lim[p] || 0, on: { change: function (e) { var v = parseInt(e.target.value, 10) || 0; if (v) lim[p] = v; else delete lim[p]; save(); } } }));
+      }))));
+};
+
+/* ---------- Schedule & playoffs ---------- */
+SECTION_FN.schedule = function (box) {
+  var S = App.league.settings, sc = S.schedule;
+  var po = sc.playoffTeams ? sc.playoffWeeks * sc.playoffRoundLength : 0;
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Season calendar'),
+    h('div', { class: 'grid' },
+      field('Periods in the season', 'schedule.periods', { type: 'number', min: 1, max: 60, rerender: true }),
+      field('First day', 'schedule.startDate', { type: 'date' }),
+      field('Days per period', 'schedule.periodDays', { type: 'number', min: 1, max: 31 }),
+      field('Trade deadline after period', 'schedule.tradeDeadlinePeriod', { type: 'number', min: 0 })),
+    h('label', { class: 'f', style: 'margin-top:12px' }, h('span', null, 'Custom period lengths in days (optional)'),
+      h('input', { type: 'text', placeholder: 'e.g. 10, 7, 7, 14 for the All-Star break', value: (sc.customPeriods || []).map(function (c) { return c.days; }).join(', '),
+        on: { change: function (e) { sc.customPeriods = e.target.value.split(',').map(function (x, i) { return { n: i + 1, days: parseInt(x, 10) }; }).filter(function (c) { return c.days > 0; }); save(); } } }),
+      h('span', { class: 'hint' }, 'Period 1, period 2, ... Periods not listed use the default length.'))));
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Playoffs'),
+    h('div', { class: 'grid' },
+      field('Teams in the playoffs (0 = none)', 'schedule.playoffTeams', { type: 'number', min: 0, max: 16, rerender: true }),
+      field('Playoff rounds', 'schedule.playoffWeeks', { type: 'number', min: 0, max: 6, rerender: true }),
+      field('Periods per round', 'schedule.playoffRoundLength', { type: 'number', min: 1, max: 4, rerender: true }),
+      field('Top seeds get byes', 'schedule.byes', { options: [['top', 'Yes'], ['none', 'No']] }),
+      field('Reseed each round', 'schedule.reseed', { type: 'check' }),
+      field('Consolation bracket', 'schedule.consolation', { type: 'check' })),
+    h('p', { class: 'muted small', style: 'margin-top:10px' }, 'Regular season: ' + Math.max(1, sc.periods - po) + ' periods. Playoffs: ' + po + ' periods.')));
+  var tb = ['h2h', 'pf', 'pa', 'catWins'], tbLab = { h2h: 'Head-to-head record', pf: 'Points / categories for', pa: 'Points against (fewer)', catWins: 'Category wins' };
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Matchups and tiebreakers'),
+    h('div', { class: 'grid' },
+      field('Extra division games per cycle', 'schedule.divisionGames', { type: 'number', min: 0, max: 4, hint: 'Needs divisions. 0 plays a pure round robin.' }),
+      [0, 1, 2].map(function (i) {
+        return h('label', { class: 'f' }, h('span', null, 'Tiebreaker ' + (i + 1)),
+          h('select', { on: { change: function (e) { var a = sc.tiebreakers.slice(); a[i] = e.target.value; sc.tiebreakers = a.filter(Boolean); save(); } } },
+            h('option', { value: '', selected: !sc.tiebreakers[i] }, 'None'),
+            tb.map(function (k) { return h('option', { value: k, selected: sc.tiebreakers[i] === k }, tbLab[k]); })));
+      }),
+      field('Seed division winners first', 'schedule.divisionWinnersSeeded', { type: 'check' }))));
+};
+
+/* ---------- Waivers ---------- */
+SECTION_FN.waivers = function (box) {
+  var S = App.league.settings, w = S.waivers;
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Waiver system'),
+    h('div', { class: 'grid' },
+      field('Claim method', 'waivers.type', { rerender: true, options: [['faab', 'FAAB (blind bidding)'], ['rolling', 'Rolling waiver list'], ['reverse', 'Reverse standings order'], ['free', 'Free agency, first come first served']] }),
+      field('Waiver period (days)', 'waivers.waiverDays', { type: 'number', min: 0, max: 7 }),
+      field('Process claims', 'waivers.claimProcessing', { options: [['daily', 'Every day'], ['period', 'Once per period']] }),
+      field('Max adds per period (0 = unlimited)', 'waivers.maxAddsPerPeriod', { type: 'number', min: 0 }),
+      field('Max adds per season (0 = unlimited)', 'waivers.maxAddsPerSeason', { type: 'number', min: 0 }),
+      field('Max claims per period (0 = unlimited)', 'waivers.maxClaimsPerPeriod', { type: 'number', min: 0 }))));
+  if (w.type === 'faab') box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'FAAB'),
+    h('div', { class: 'grid' },
+      field('Season budget', 'waivers.faabBudget', { type: 'number', min: 0 }),
+      field('Minimum bid', 'waivers.faabMin', { type: 'number', min: 0 }),
+      field('Bid increment', 'waivers.faabIncrement', { type: 'number', min: 0.1, step: 0.1 }),
+      field('Tied bids go to', 'waivers.faabTie', { options: [['priority', 'Waiver priority'], ['time', 'Earliest claim']] }))));
+};
+
+/* ---------- Trades ---------- */
+SECTION_FN.trades = function (box) {
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Trading'),
+    h('div', { class: 'grid' },
+      field('Allow trades', 'trades.enabled', { type: 'check' }),
+      field('Enforce the trade deadline', 'trades.deadline', { type: 'check' }),
+      field('Review', 'trades.review', { rerender: true, options: [['commissioner', 'Commissioner approves'], ['league', 'League vote can veto'], ['none', 'Processed instantly']] }),
+      field('Review period (hours)', 'trades.reviewHours', { type: 'number', min: 0 }),
+      App.league.settings.trades.review === 'league' ? field('Votes needed to veto', 'trades.vetoVotes', { type: 'number', min: 1 }) : null,
+      field('Allow draft pick trades', 'trades.allowPicks', { type: 'check' }),
+      field('Allow FAAB trades', 'trades.allowFaab', { type: 'check' }),
+      field('Years of picks that can be traded', 'trades.maxPicksYears', { type: 'number', min: 0, max: 5 }))));
+};
+
+/* ---------- Draft ---------- */
+SECTION_FN.draft = function (box) {
+  var S = App.league.settings, d = S.draft, auction = d.type === 'auction';
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Draft format'),
+    h('div', { class: 'grid' },
+      field('Draft type', 'draft.type', { rerender: true, options: [['snake', 'Snake'], ['linear', 'Linear'], ['third_round_reversal', 'Snake, third-round reversal'], ['auction', 'Auction'], ['none', 'No draft (free agency)']] }),
+      field('Rounds (0 = fill the roster)', 'draft.rounds', { type: 'number', min: 0, max: 60, hint: 'Currently ' + Engine.draftRounds(S) + ' rounds.' }),
+      field('Draft order', 'draft.order', { options: [['random', 'Random'], ['manual', 'Set by commissioner'], ['reverseStandings', 'Reverse of last standings']] }),
+      field('Pick clock (seconds)', 'draft.pickSeconds', { type: 'number', min: 0, hint: 'Stored for live drafts.' }),
+      field('Allow auto-pick on timeout', 'draft.autoPick', { type: 'check' }),
+      field('Allow pick trading', 'draft.tradePicks', { type: 'check' }),
+      field('Draft date', 'draft.date', { type: 'date' }))));
+  if (auction) box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Auction'),
+    h('div', { class: 'grid' },
+      field('Budget per team', 'draft.auctionBudget', { type: 'number', min: 1 }),
+      field('Minimum bid', 'draft.auctionMinBid', { type: 'number', min: 0 }),
+      field('Bid increment', 'draft.auctionIncrement', { type: 'number', min: 1 }),
+      field('Nomination order', 'draft.auctionNominations', { options: [['rotate', 'Rotate through teams'], ['free', 'Anyone, any time']] }),
+      field('Bid clock (seconds)', 'draft.auctionSeconds', { type: 'number', min: 0 }),
+      field('Nomination clock (seconds)', 'draft.nominationSeconds', { type: 'number', min: 0 }))));
+  if (d.order === 'manual') {
+    box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Manual draft order'),
+      h('label', { class: 'f' }, h('span', null, 'Team names or ids, first pick first, one per line'),
+        h('textarea', { on: { change: function (e) {
+          var lines = e.target.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+          d.manualOrder = lines.map(function (x) { var t = App.league.teams.find(function (t) { return t.id === x || t.name === x; }); return t && t.id; }).filter(Boolean); save(); toast(d.manualOrder.length + ' teams ordered'); } } },
+          d.manualOrder.map(teamName).join('\n')))));
+  }
+};
+
+/* ---------- Keepers & salary cap ---------- */
+SECTION_FN.keepers = function (box) {
+  var S = App.league.settings, k = S.keepers, c = S.salaryCap;
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Keepers'),
+    h('div', { class: 'grid' },
+      field('Keeper league', 'keepers.enabled', { type: 'check', rerender: true }),
+      k.enabled ? [
+        field('Max keepers', 'keepers.maxKeepers', { type: 'number', min: 0 }),
+        field('Keeper cost', 'keepers.cost', { rerender: true, options: [['round', 'Draft round'], ['salary', 'Salary'], ['none', 'Free']] }),
+        k.cost === 'round' ? field('Rounds earlier each year', 'keepers.roundEscalation', { type: 'number', min: 0 }) : null,
+        k.cost === 'salary' ? field('Salary increase per year ($)', 'keepers.salaryInflation', { type: 'number', min: 0 }) : null,
+        field('Max years a player can be kept (0 = no limit)', 'keepers.maxYears', { type: 'number', min: 0 }),
+        field('Allow first-round keepers', 'keepers.firstRoundAllowed', { type: 'check' })] : null)));
+  box.appendChild(h('div', { class: 'panel' }, h('h3', null, 'Salary cap and contracts'),
+    h('div', { class: 'grid' },
+      field('Use a salary cap', 'salaryCap.enabled', { type: 'check', rerender: true }),
+      c.enabled ? [
+        field('Cap ($)', 'salaryCap.cap', { type: 'number', min: 0 }),
+        field('Cap type', 'salaryCap.hardCap', { bool: true, options: [[true, 'Hard cap (blocked)'], [false, 'Soft cap (warning)']] }),
+        field('Minimum salary ($)', 'salaryCap.minSalary', { type: 'number', min: 0 }),
+        field('Longest contract (years)', 'salaryCap.contractYearsMax', { type: 'number', min: 1 }),
+        field('Injured list counts against cap', 'salaryCap.countIL', { type: 'check' }),
+        field('Minors count against cap', 'salaryCap.countMinors', { type: 'check' })] : null)));
+};
+
+/* ---------- Backup, restore, share rules ---------- */
+function download(filename, text) {
+  var get = (window.claude && window.claude.use) ? window.claude.use('downloads') : Promise.resolve(null);
+  get.then(function (d) {
+    if (!d) { toast('Downloads are not available here. Use Copy instead.'); return; }
+    d.save({ filename: filename, data: text }).then(function () { toast('Saved ' + filename); }, function (e) { if (e && e.code !== 'declined') toast('Could not save: ' + (e.message || e.code)); });
+  });
+}
+function copyText(text) {
+  var ok = function () { toast('Copied'); };
+  try { navigator.clipboard.writeText(text).then(ok, function () { toast('Copy blocked. Select the text in the box and copy it.'); }); }
+  catch (e) { toast('Copy blocked. Select the text in the box and copy it.'); }
+}
+SECTION_FN.backup = function (box) {
+  var L = App.league, rulesBox = h('textarea', { id: 'rules-json', 'aria-label': 'League rules JSON', spellcheck: 'false' }, JSON.stringify(L.settings, null, 2));
+  box.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'League rules (settings only)'),
+    h('p', { class: 'muted small' }, 'Share these with another league or keep them as a template. Missing options are filled with defaults when you apply them.'),
+    rulesBox,
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn', on: { click: function () { copyText(rulesBox.value); } } }, 'Copy'),
+      h('button', { class: 'btn', on: { click: function () { download((L.settings.general.name || 'league') + ' rules.json', JSON.stringify(L.settings, null, 2)); } } }, 'Save file'),
+      h('button', { class: 'btn primary', on: { click: function () {
+        try { var s = Engine.normalizeSettings(JSON.parse(rulesBox.value)); L.settings = s; Engine.resizeTeams(L); save(); toast('Rules applied'); render(); }
+        catch (e) { toast('That is not valid JSON: ' + e.message); } } } }, 'Apply these rules'))));
+  var fileIn = h('input', { type: 'file', accept: '.json,application/json', id: 'restore-file', 'aria-label': 'Choose a backup file' });
+  fileIn.addEventListener('change', function () {
+    var f = fileIn.files[0]; if (!f) return; var r = new FileReader();
+    r.onload = function () { restoreLeague(String(r.result)); }; r.readAsText(f);
+  });
+  var pasteBox = h('textarea', { id: 'restore-text', placeholder: 'Paste a full league backup here', 'aria-label': 'Paste a league backup' });
+  box.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Full league backup'),
+    h('p', { class: 'muted small' }, 'Includes teams, players, rosters, draft, schedule, stats and results. Your league autosaves in this browser, so a backup file is your safety net and the way to move to another device.'),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary', on: { click: function () { download((L.settings.general.name || 'league') + ' backup.json', JSON.stringify(L)); } } }, 'Save backup file'),
+      h('button', { class: 'btn', on: { click: function () { copyText(JSON.stringify(L)); } } }, 'Copy backup')),
+    h('label', { class: 'f' }, h('span', null, 'Restore from a file'), fileIn), pasteBox,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', on: { click: function () { restoreLeague(pasteBox.value); } } }, 'Restore from pasted text'),
+      h('button', { class: 'btn danger', on: { click: function () { App.ui.confirmReset = !App.ui.confirmReset; render(); } } }, 'Start over...')),
+    App.ui.confirmReset ? note('This deletes the league stored in this browser. Save a backup first.') : null,
+    App.ui.confirmReset ? h('div', { class: 'actions' }, h('button', { class: 'btn danger', on: { click: function () {
+      App.league = newLeagueFrom(Engine.applyPreset('h2h_each')); App.ui.confirmReset = false; saveNow(); render(); toast('League reset'); } } }, 'Yes, delete everything'),
+      h('button', { class: 'btn', on: { click: function () { App.ui.confirmReset = false; render(); } } }, 'Cancel')) : null));
+};
+function restoreLeague(text) {
+  try {
+    var L = JSON.parse(text);
+    if (!L || !L.settings || !L.teams) throw new Error('this does not look like a league backup');
+    L.settings = Engine.normalizeSettings(L.settings); App.league = L; saveNow(); render(); toast('League restored');
+  } catch (e) { toast('Could not restore: ' + e.message); }
+}
+
+/* ============================================================
+   League tabs: teams, players, draft, rosters, matchups, standings, playoffs, moves
+   ============================================================ */
+function freeAgents() { var o = Engine.ownedIds(App.league); return App.league.players.filter(function (p) { return !o[p.id]; }); }
+function posLabel(p) {
+  var el = Engine.eligiblePositions(p, App.league.settings), first = (p.pos || [])[0], hasOF = el.indexOf('OF') >= 0;
+  var rest = el.filter(function (x) { return x !== first && x !== 'DH' && !(hasOF && (x === 'LF' || x === 'CF' || x === 'RF')); });
+  return (first ? [first] : []).concat(rest).join('/');
+}
+function projLine(p) {
+  if (p.proj && p.proj.bat) { var b = Engine.batStats(p.proj.bat); return (p.proj.bat.HR || 0) + ' HR, ' + (p.proj.bat.R || 0) + ' R, ' + (p.proj.bat.RBI || 0) + ' RBI, ' + (p.proj.bat.SB || 0) + ' SB, ' + Engine.fmtStat('B_AVG', b.B_AVG) + ' AVG'; }
+  if (p.proj && p.proj.pit) { var q = Engine.pitStats(p.proj.pit); return Math.round(p.proj.pit.IP || 0) + ' IP, ' + (p.proj.pit.W || 0) + ' W, ' + (p.proj.pit.SV || 0) + ' SV, ' + Math.round(p.proj.pit.K || 0) + ' K, ' + Engine.fmtStat('P_ERA', q.P_ERA) + ' ERA'; }
+  return '';
+}
+function applyLineup(teamId, lineup) {
+  var m = {}; lineup.forEach(function (x) { m[x.playerId] = x.slot; });
+  App.league.rosters[teamId].forEach(function (r) { if (m[r.playerId]) r.slot = m[r.playerId]; });
+}
+function dataBanner() {
+  var m = App.league.dataMeta; if (!m) return null;
+  return note('Real MLB data: ' + m.season + ' season, ' + m.asOf + '. Source: ' + m.source + '. Positions come from games played in ' + m.season + '. Weekly stats are simulated from these season totals unless you import real ones in the Matchups tab.', 'info');
+}
+function missingStatsNote() {
+  var m = App.league.dataMeta; if (!m) return null; var S = App.league.settings, isCat = CAT_TYPES.indexOf(S.scoring.type) >= 0;
+  var ids = (isCat ? Engine.enabledCats(S) : Engine.pointStats(S)).map(function (x) { return x.id; }).filter(function (id) { return m.notInData.indexOf(id) >= 0; });
+  if (!ids.length) return null;
+  var words = { P_HLD: 'holds', P_SVH: 'holds (so SV+H counts saves only)', P_BS: 'blown saves', P_QS: 'quality starts', P_NH: 'no-hitters' };
+  return note('This data source is missing ' + ids.map(function (id) { return words[id] || Engine.STAT_BY_ID[id].name.toLowerCase(); }).join(', ') + ', which your scoring uses. The missing parts count as zero for every player. Turn them off in Settings, or import weekly stats that include them.');
+}
+function sampleBanner() {
+  var n = App.league.players.filter(function (p) { return p.sample; }).length;
+  return n ? note(n + ' of the players are synthetic sample players so you can try every feature. Import your own player list in the Players tab and the samples can be removed there.', 'info') : null;
+}
+
+/* ---------- Teams ---------- */
+RENDERERS.teams = function (main) {
+  var L = App.league, S = L.settings, divs = S.general.divisions;
+  main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Teams'),
+    table(['#', 'Team name', 'Owner', divs.enabled ? 'Division' : null, 'FAAB left', 'Waiver priority', 'Auction $'].filter(Boolean), L.teams.map(function (t, i) {
+      return h('tr', null, h('td', null, i + 1),
+        h('td', null, h('input', { type: 'text', value: t.name, 'aria-label': 'Team name ' + (i + 1), on: { change: function (e) { t.name = e.target.value || t.name; save(); render(); } } })),
+        h('td', null, h('input', { type: 'text', value: t.owner, 'aria-label': 'Owner ' + (i + 1), on: { change: function (e) { t.owner = e.target.value; save(); } } })),
+        divs.enabled ? h('td', null, h('select', { 'aria-label': 'Division ' + (i + 1), on: { change: function (e) { t.division = +e.target.value; save(); } } },
+          divs.names.slice(0, divs.count).map(function (n, d) { return h('option', { value: d, selected: t.division === d }, n); }))) : null,
+        h('td', null, h('input', { type: 'number', value: t.faab, min: 0, 'aria-label': 'FAAB ' + (i + 1), on: { change: function (e) { t.faab = +e.target.value || 0; save(); } } })),
+        h('td', null, h('input', { type: 'number', value: t.waiverPriority, min: 1, 'aria-label': 'Priority ' + (i + 1), on: { change: function (e) { t.waiverPriority = +e.target.value || 1; save(); } } })),
+        h('td', null, h('input', { type: 'number', value: t.budget, min: 0, 'aria-label': 'Budget ' + (i + 1), on: { change: function (e) { t.budget = +e.target.value || 0; save(); } } })));
+    }))));
+};
+
+/* ---------- Players ---------- */
+function parseCSV(text) {
+  var rows = [], row = [], cur = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(function (r) { return r.some(function (x) { return x.trim(); }); });
+}
+/* Columns: name, team, pos (e.g. "SS/2B"), id (optional), then B_xx / P_xx stat columns (season totals) */
+function importPlayers(text) {
+  var rows = parseCSV(text); if (rows.length < 2) throw new Error('need a header row and at least one player');
+  var head = rows[0].map(function (x) { return x.trim(); }), idx = {}; head.forEach(function (c, i) { idx[c.toLowerCase()] = i; });
+  if (idx.name == null) throw new Error('missing a "name" column');
+  var L = App.league, added = 0, used = {}; L.players.forEach(function (p) { used[p.id] = true; });
+  rows.slice(1).forEach(function (r, k) {
+    var p = { id: (idx.id != null && r[idx.id]) ? r[idx.id].trim() : 'i' + Date.now().toString(36) + k, name: r[idx.name].trim(), team: idx.team != null ? r[idx.team].trim() : '',
+      pos: idx.pos != null ? r[idx.pos].split(/[\/ ,]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean) : [], gp: {}, injured: idx.injured != null && /^(1|y|yes|true)$/i.test(r[idx.injured] || ''), proj: {} };
+    if (!p.name || used[p.id]) return;
+    head.forEach(function (c, i) {
+      var m = /^([BP])_(\w+)$/i.exec(c); if (!m || r[i] === '' || r[i] == null) return;
+      var side = m[1].toUpperCase() === 'B' ? 'bat' : 'pit', key = m[2].toUpperCase() === 'SO' ? 'SO' : m[2];
+      var raw = side === 'bat' ? Engine.BAT_RAW : Engine.PIT_RAW; var kk = raw.filter(function (x) { return x.toUpperCase() === key.toUpperCase(); })[0]; if (!kk) return;
+      (p.proj[side] = p.proj[side] || {})[kk] = kk === 'IP' ? Engine.parseIP(r[i]) : parseFloat(r[i]) || 0;
+    });
+    if (!p.pos.length) p.pos = [p.proj.pit ? 'SP' : 'UT'];
+    used[p.id] = true; L.players.push(p); added++;
+  });
+  L.players.sort(function (a, b) { return (a.rank || 9999) - (b.rank || 9999); });
+  return added;
+}
+RENDERERS.players = function (main) {
+  var L = App.league, S = L.settings, q = App.ui.pq || '', pos = App.ui.ppos || '', tm = App.ui.pteam || '', owned = Engine.ownedIds(L);
+  var csv = h('textarea', { id: 'player-csv', placeholder: 'name,team,pos,B_AB,B_H,B_HR,B_R,B_RBI,B_SB\nJane Doe,NYY,SS/2B,540,150,22,80,70,12', 'aria-label': 'Player CSV' });
+  var meta = L.dataMeta;
+  main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Player data'),
+    dataBanner(), meta ? null : note('This league has no real MLB data loaded yet.'), sampleBanner(), missingStatsNote(),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary', on: { click: function (e) { e.target.disabled = true; loadMlbData().then(function (r) { render(); toast(r.loaded + ' MLB players loaded' + (r.keptRostered ? ', ' + r.keptRostered + ' rostered players kept' : '')); }, function (err) { e.target.disabled = false; toast('Could not load the MLB data file: ' + err.message); }); } } }, meta ? 'Reload MLB ' + meta.season + ' players' : 'Load real MLB players'),
+      h('button', { class: 'btn', on: { click: function () { Engine.rankPlayers(L.players, S); save(); render(); toast('Ranked for ' + scoringLabel(S.scoring.type) + ' scoring'); } } }, 'Re-rank for my scoring')),
+    h('p', { class: 'hint' }, 'Rank = value under this league\'s scoring (season points, or summed category z-scores), with no positional adjustment. It refreshes when the draft starts.'),
+    h('details', null, h('summary', { style: 'cursor:pointer' }, 'Import your own players from a CSV'), h('div', { class: 'stack', style: 'margin-top:10px' },
+      h('p', { class: 'muted small' }, 'Columns: name, team, pos (separate several with "/"), optional id and injured, plus season stat columns. Batting columns start with B_ and pitching columns with P_ (B_HR, B_SB, P_IP, P_K, P_SV...).'), csv,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', on: { click: function () { try { var n = importPlayers(csv.value); save(); toast(n + ' players added'); render(); } catch (e) { toast('Import failed: ' + e.message); } } } }, 'Import players'),
+        h('button', { class: 'btn', on: { click: function () { L.players = L.players.filter(function (p) { return !p.sample; }).concat(Engine.samplePlayers(320, Date.now() % 1000 + 1)); save(); render(); toast('Synthetic sample players added'); } } }, 'Add synthetic sample players'),
+        h('button', { class: 'btn danger', on: { click: function () { var keep = L.players.filter(function (p) { return !p.sample || owned[p.id]; }); var gone = L.players.length - keep.length; L.players = keep; save(); render(); toast(gone + ' unrostered sample players removed'); } } }, 'Remove unrostered samples'))))));
+  var teamsList = L.mlbTeams ? L.mlbTeams.map(function (t) { return t.abbr; }).sort() : Object.keys(L.players.reduce(function (a, p) { if (p.team) a[p.team] = 1; return a; }, {})).sort();
+  var shown = L.players.filter(function (p) {
+    return (!pos || Engine.eligiblePositions(p, S).indexOf(pos) >= 0) && (!tm || p.team === tm) && (!q || p.name.toLowerCase().indexOf(q.toLowerCase()) >= 0); });
+  main.appendChild(h('div', { class: 'panel stack' }, h('div', { class: 'bar' }, h('h3', null, 'Player pool (' + shown.length + ')'),
+    h('div', { class: 'actions' },
+      h('input', { type: 'text', placeholder: 'Search name', value: q, 'aria-label': 'Search players', on: { change: function (e) { App.ui.pq = e.target.value; render(); } } }),
+      h('select', { 'aria-label': 'Position filter', style: 'width:110px', on: { change: function (e) { App.ui.ppos = e.target.value; render(); } } },
+        h('option', { value: '' }, 'All positions'), Engine.POSITIONS.map(function (x) { return h('option', { value: x, selected: pos === x }, x); })),
+      h('select', { 'aria-label': 'MLB team filter', style: 'width:110px', on: { change: function (e) { App.ui.pteam = e.target.value; render(); } } },
+        h('option', { value: '' }, 'All teams'), teamsList.map(function (x) { return h('option', { value: x, selected: tm === x }, x); })))),
+    shown.length ? table(['Rank', 'Player', 'MLB', 'Pos', 'Age', meta ? meta.season + ' stats' : 'Stats', 'Status'], shown.slice(0, 120).map(function (p) {
+      return h('tr', null, h('td', { class: 'n' }, p.rank || ''), h('td', null, h('b', null, p.name), p.sample ? h('span', { class: 'pill', style: 'margin-left:6px' }, 'sample') : null), h('td', null, p.team), h('td', null, posLabel(p)),
+        h('td', { class: 'n' }, p.born ? S.general.season - p.born : ''), h('td', { class: 'muted' }, projLine(p)), h('td', null, owned[p.id] ? h('span', { class: 'pill good' }, teamName(owned[p.id])) : h('span', { class: 'pill' }, 'free agent')));
+    }), { maxHeight: 520 }) : h('div', { class: 'empty' }, L.players.length ? 'No players match.' : 'No players yet. Load the MLB players above.'),
+    shown.length > 120 ? h('p', { class: 'hint' }, 'Showing the first 120. Use search and filters to narrow the list.') : null));
+  if (L.mlbTeams) {
+    var divName = { E: 'East', C: 'Central', W: 'West' }, counts = {}; L.players.forEach(function (p) { counts[p.team] = (counts[p.team] || 0) + 1; });
+    main.appendChild(h('details', { class: 'panel' }, h('summary', { style: 'cursor:pointer;font:600 19px var(--font-display)' }, 'MLB teams (' + L.mlbTeams.length + ')'),
+      h('div', { style: 'margin-top:12px' }, table(['Team', 'Name', 'Division', { t: meta.season + ' record', n: 1 }, { t: 'Players in pool', n: 1 }], L.mlbTeams.map(function (t) {
+        return h('tr', null, h('td', null, h('b', null, t.abbr)), h('td', null, t.name), h('td', null, t.lg + ' ' + divName[t.div]), h('td', { class: 'n' }, t.w + '-' + t.l), h('td', { class: 'n' }, counts[t.abbr] || 0)); })))));
+  }
+};
+
+/* ---------- Draft ---------- */
+RENDERERS.draft = function (main) {
+  var L = App.league, S = L.settings, d = L.draft, type = S.draft.type;
+  if (type === 'none') { main.appendChild(h('div', { class: 'panel' }, h('h3', null, 'No draft'), h('p', { class: 'muted' }, 'This league has no draft. Add players to teams from the Waivers & trades tab, or change the draft type in Settings.'))); return; }
+  var auction = type === 'auction', box = h('div', { class: 'stack' });
+  main.appendChild(box);
+  if (!L.players.length) { box.appendChild(h('div', { class: 'empty' }, 'Add players first (Players tab).')); return; }
+  if (d.status === 'pending' || (!auction && !d.picks.length)) {
+    box.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Draft setup'), dataBanner(), sampleBanner(), missingStatsNote(),
+      h('p', null, (auction ? 'Auction, $' + S.draft.auctionBudget + ' per team, ' : (type.replace(/_/g, ' ') + ', ')) + Engine.draftRounds(S) + ' rounds, ' + L.teams.length + ' teams, ' + L.players.length + ' players in the pool.'),
+      Engine.draftRounds(S) * L.teams.length > L.players.length ? note('The pool has fewer players than the draft needs (' + Engine.draftRounds(S) * L.teams.length + '). Add more players or reduce the roster.') : null,
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', on: { click: function () {
+        Engine.rankPlayers(L.players, S);
+        if (!auction) Engine.buildDraftOrder(L, Date.now() % 100000);
+        d.status = 'live'; save(); render(); } } }, auction ? 'Start auction' : 'Set order and start draft'))));
+    return;
+  }
+  var avail = freeAgents();
+  var search = h('input', { type: 'text', placeholder: 'Search available players', 'aria-label': 'Search available players', value: App.ui.dq || '', on: { change: function (e) { App.ui.dq = e.target.value; render(); } } });
+  var list = avail.filter(function (p) { return !App.ui.dq || p.name.toLowerCase().indexOf(App.ui.dq.toLowerCase()) >= 0; }).slice(0, 25);
+  if (!auction) {
+    var pk = Engine.nextPick(L);
+    box.appendChild(h('div', { class: 'panel stack' }, h('div', { class: 'bar' },
+      h('h3', null, pk ? 'On the clock: ' + teamName(pk.owner) : 'Draft complete'),
+      pk ? h('span', { class: 'pill good' }, 'Round ' + pk.round + ', pick ' + pk.pick + ' (#' + pk.no + ')') : h('span', { class: 'pill' }, 'Rosters are set')),
+      pk ? h('div', { class: 'toolbar' }, h('label', { class: 'f' }, h('span', null, 'Search'), search),
+        h('button', { class: 'btn', on: { click: function () { try { Engine.makePick(L, Engine.autoPickFor(L, pk.owner, avail).id); save(); render(); } catch (e) { toast(e.message); } } } }, 'Auto-pick best available')) : null,
+      pk ? table(['Rank', 'Player', 'Pos', 'Projection', ''], list.map(function (p) {
+        return h('tr', null, h('td', { class: 'n' }, p.rank || ''), h('td', null, h('b', null, p.name)), h('td', null, posLabel(p)), h('td', { class: 'muted' }, projLine(p)),
+          h('td', null, h('button', { class: 'btn primary', on: { click: function () { try { Engine.makePick(L, p.id); save(); render(); } catch (e) { toast(e.message); } } } }, 'Draft')));
+      }), { maxHeight: 360 }) : null,
+      h('div', { class: 'actions' }, h('button', { class: 'btn', on: { click: function () {
+        var done = d.picks.filter(function (x) { return x.playerId; }); if (!done.length) return toast('No picks to undo');
+        var last = done[done.length - 1]; L.rosters[last.owner] = L.rosters[last.owner].filter(function (r) { return r.playerId !== last.playerId; });
+        last.playerId = null; d.status = 'live'; save(); render(); } } }, 'Undo last pick'))));
+    var cols = L.teams.length, pm = pmap();
+    var order = d.order, cells = [h('div', { class: 'hd' }, 'Rd')];
+    order.forEach(function (tid) { cells.push(h('div', { class: 'hd' }, teamName(tid))); });
+    for (var r = 1; r <= d.rounds; r++) {
+      cells.push(h('div', { class: 'hd' }, r));
+      order.forEach(function (tid) {
+        var pick = d.picks.find(function (x) { return x.round === r && (Engine.draftDirection(type, r) === 1 ? order.indexOf(tid) : order.length - 1 - order.indexOf(tid)) === x.pick - 1; });
+        var p = pick && pick.playerId ? pm[pick.playerId] : null;
+        cells.push(h('div', { class: 'cell' + (pk && pick && pick.no === pk.no ? ' cur' : '') }, p ? [h('b', null, p.name), posLabel(p)] : [h('span', { class: 'muted' }, pick ? '#' + pick.no : '')]));
+      });
+    }
+    box.appendChild(h('div', { class: 'panel' }, h('h3', { style: 'margin-bottom:10px' }, 'Draft board'),
+      h('div', { class: 'board', style: 'grid-template-columns:44px repeat(' + cols + ',minmax(112px,1fr))' }, cells)));
+    return;
+  }
+  /* Auction */
+  var pSel = h('select', { id: 'auc-player', 'aria-label': 'Player' }, avail.slice(0, 80).map(function (p) { return h('option', { value: p.id }, p.name + ' (' + posLabel(p) + ')'); }));
+  var tSel = h('select', { id: 'auc-team', 'aria-label': 'Winning team' }, L.teams.map(function (t) { return h('option', { value: t.id }, t.name + ' ($' + t.budget + ', max $' + Engine.maxBid(L, t.id) + ')'); }));
+  var price = h('input', { type: 'number', id: 'auc-price', min: S.draft.auctionMinBid, value: S.draft.auctionMinBid, 'aria-label': 'Winning bid' });
+  box.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Record an auction result'),
+    h('div', { class: 'toolbar' }, h('label', { class: 'f' }, h('span', null, 'Player'), pSel), h('label', { class: 'f' }, h('span', null, 'Winning team'), tSel), h('label', { class: 'f' }, h('span', null, 'Price ($)'), price),
+      h('button', { class: 'btn primary', on: { click: function () {
+        try { Engine.awardAuction(L, pSel.value, tSel.value, +price.value); d.status = L.teams.every(function (t) { return L.rosters[t.id] && L.rosters[t.id].length >= Engine.draftRounds(S); }) ? 'complete' : 'live'; save(); render(); }
+        catch (e) { toast(e.message); } } } }, 'Award player')),
+    table(['Team', 'Budget left', 'Roster spots left', 'Max bid'], L.teams.map(function (t) {
+      return h('tr', null, h('td', null, t.name), h('td', { class: 'n' }, '$' + t.budget), h('td', { class: 'n' }, Math.max(0, Engine.draftRounds(S) - (L.rosters[t.id] || []).length)), h('td', { class: 'n' }, '$' + Engine.maxBid(L, t.id))); })),
+    d.nominations.length ? h('div', null, h('h3', { style: 'font-size:16px;margin:6px 0' }, 'Results so far'), table(['Player', 'Team', 'Price'], d.nominations.slice().reverse().slice(0, 40).map(function (n) {
+      var p = playerById(n.playerId); return h('tr', null, h('td', null, p ? p.name : n.playerId), h('td', null, teamName(n.team)), h('td', { class: 'n' }, '$' + n.price)); }), { maxHeight: 280 })) : null));
+};
+
+/* ---------- Rosters ---------- */
+RENDERERS.rosters = function (main) {
+  var L = App.league, S = L.settings, tid = App.ui.rteam && L.teams.some(function (t) { return t.id === App.ui.rteam; }) ? App.ui.rteam : L.teams[0].id, pm = pmap();
+  var roster = L.rosters[tid] = L.rosters[tid] || [], issues = Engine.validateRoster(L, tid);
+  var slotOpts = Engine.SLOT_ORDER.filter(function (k) { return (S.roster.slots[k] || 0) > 0; });
+  var fa = freeAgents().slice(0, 60);
+  var faSel = h('select', { id: 'add-fa', 'aria-label': 'Free agent to add' }, fa.map(function (p) { return h('option', { value: p.id }, p.name + ' (' + posLabel(p) + ')'); }));
+  main.appendChild(h('div', { class: 'panel stack' }, h('div', { class: 'toolbar' },
+    h('label', { class: 'f' }, h('span', null, 'Team'), teamSelect(tid, function (v) { App.ui.rteam = v; render(); }, 'roster-team')),
+    h('button', { class: 'btn', on: { click: function () { applyLineup(tid, Engine.autoLineup(L, tid, function (p) { return -(p.rank || 9999); })); save(); render(); toast('Best lineup set'); } } }, 'Set best lineup'),
+    h('button', { class: 'btn', on: { click: function () { var n = autoAllLineups(); save(); render(); toast('Best lineups set for ' + n + ' teams'); } } }, 'Set best lineup for all teams'),
+    S.salaryCap.enabled ? h('span', { class: 'pill' }, 'Payroll $' + Engine.payroll(L, tid) + ' of $' + S.salaryCap.cap) : null,
+    h('span', { class: 'pill ' + (issues.length ? 'bad' : 'good') }, issues.length ? issues.length + ' lineup problem' + (issues.length > 1 ? 's' : '') : 'Lineup is legal')),
+    issues.length ? h('ul', { class: 'issues' }, issues.map(function (x) { return h('li', null, x); })) : null,
+    roster.length ? table(['Slot', 'Player', 'Pos', 'Projection', S.salaryCap.enabled || S.keepers.enabled ? 'Salary' : null, ''].filter(Boolean), roster.slice().sort(function (a, b) { return Engine.SLOT_ORDER.indexOf(a.slot) - Engine.SLOT_ORDER.indexOf(b.slot); }).map(function (r) {
+      var p = pm[r.playerId] || { name: r.playerId, pos: [] };
+      return h('tr', null,
+        h('td', null, h('select', { 'aria-label': 'Slot for ' + p.name, on: { change: function (e) { r.slot = e.target.value; save(); render(); } } }, slotOpts.map(function (k) { return h('option', { value: k, selected: r.slot === k }, k); }))),
+        h('td', null, h('b', null, p.name), p.injured ? h('span', { class: 'pill warn', style: 'margin-left:6px' }, 'injured') : null), h('td', null, posLabel(p)), h('td', { class: 'muted' }, projLine(p)),
+        S.salaryCap.enabled || S.keepers.enabled ? h('td', null, h('input', { type: 'number', min: 0, value: r.salary || 0, 'aria-label': 'Salary ' + p.name, on: { change: function (e) { r.salary = +e.target.value || 0; save(); render(); } } })) : null,
+        h('td', null, h('button', { class: 'btn ghost danger', on: { click: function () { L.rosters[tid] = roster.filter(function (x) { return x.playerId !== r.playerId; }); L.transactions.push({ type: 'drop', team: tid, playerId: r.playerId, period: L.currentPeriod }); save(); render(); } } }, 'Drop')));
+    })) : h('div', { class: 'empty' }, 'This roster is empty. Run the draft or add a free agent below.'),
+    h('div', { class: 'toolbar' }, h('label', { class: 'f' }, h('span', null, 'Add a free agent directly (commissioner)'), faSel),
+      h('button', { class: 'btn', disabled: !fa.length, on: { click: function () { roster.push({ playerId: faSel.value, slot: 'BN', salary: 0, years: 0, acquired: 'commissioner' }); save(); render(); } } }, 'Add to roster'))));
+};
+
+/* ---------- Matchups ---------- */
+function autoAllLineups() {
+  var L = App.league, n = 0;
+  L.teams.forEach(function (t) { if ((L.rosters[t.id] || []).length) { applyLineup(t.id, Engine.autoLineup(L, t.id, function (p) { return -(p.rank || 9999); })); n++; } });
+  return n;
+}
+function snapshotLineups(p) {
+  var L = App.league; L.lineups[p] = L.lineups[p] || {};
+  L.teams.forEach(function (t) {      // a team that never set a lineup gets its best one, so nobody scores zero by accident
+    var r = L.rosters[t.id] || [];
+    if (r.length && !r.some(function (x) { var d = Engine.SLOT_DEFS[x.slot]; return d && !d.bench; })) applyLineup(t.id, Engine.autoLineup(L, t.id, function (pl) { return -(pl.rank || 9999); }));
+  });
+  L.teams.forEach(function (t) { L.lineups[p][t.id] = (L.rosters[t.id] || []).map(function (r) { return { playerId: r.playerId, slot: r.slot }; }); });
+}
+function importPeriodStats(p, text) {
+  var rows = parseCSV(text); if (rows.length < 2) throw new Error('need a header row and data rows');
+  var head = rows[0].map(function (x) { return x.trim(); }), L = App.league, count = 0; L.stats[p] = L.stats[p] || {};
+  var idCol = head.map(function (x) { return x.toLowerCase(); }).indexOf('id'), nameCol = head.map(function (x) { return x.toLowerCase(); }).indexOf('name');
+  rows.slice(1).forEach(function (r) {
+    var pl = idCol >= 0 ? playerById(r[idCol].trim()) : L.players.find(function (x) { return x.name.toLowerCase() === (r[nameCol] || '').trim().toLowerCase(); });
+    if (!pl) return; var line = {};
+    head.forEach(function (c, i) { var m = /^([BP])_(\w+)$/i.exec(c); if (!m || r[i] === '') return;
+      var side = m[1].toUpperCase() === 'B' ? 'bat' : 'pit', raw = side === 'bat' ? Engine.BAT_RAW : Engine.PIT_RAW, kk = raw.filter(function (x) { return x.toUpperCase() === m[2].toUpperCase(); })[0]; if (!kk) return;
+      (line[side] = line[side] || {})[kk] = kk === 'IP' ? Engine.parseIP(r[i]) : parseFloat(r[i]) || 0; });
+    L.stats[p][pl.id] = line; count++;
+  });
+  return count;
+}
+RENDERERS.matchups = function (main) {
+  var L = App.league, S = L.settings, roto = S.scoring.type === 'roto', pts = S.scoring.type === 'h2h_points' || S.scoring.type === 'season_points';
+  if (!roto && !L.schedule.length) {
+    main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Schedule'), h('p', { class: 'muted' }, 'No schedule yet. The schedule follows your period, division and playoff settings.'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', on: { click: function () { Engine.buildSchedule(L, Date.now() % 100000); L.currentPeriod = 1; save(); render(); } } }, 'Generate schedule')))); return;
+  }
+  var periods = roto ? Array.apply(null, Array(S.schedule.periods)).map(function (_, i) { return i + 1; }) : L.schedule.map(function (x) { return x.period; });
+  var p = Math.min(App.ui.period || L.currentPeriod || 1, periods.length), sched = !roto && L.schedule[p - 1];
+  var done = !!(L.stats[p] && Object.keys(L.stats[p]).length), scored = !!(L.results[p] && L.results[p].length);
+  var csv = h('textarea', { id: 'stat-csv', placeholder: 'id,B_AB,B_H,B_HR,P_IP,P_K\np1,20,6,1,,', 'aria-label': 'Period stats CSV' });
+  main.appendChild(h('div', { class: 'panel stack' }, h('div', { class: 'bar' }, h('h3', null, 'Period ' + p + (sched && sched.kind !== 'regular' ? ' (playoffs)' : '')),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', disabled: p <= 1, on: { click: function () { App.ui.period = p - 1; render(); } } }, 'Previous'),
+      h('select', { 'aria-label': 'Period', style: 'width:90px', on: { change: function (e) { App.ui.period = +e.target.value; render(); } } }, periods.map(function (x) { return h('option', { value: x, selected: x === p }, 'Period ' + x); })),
+      h('button', { class: 'btn', disabled: p >= periods.length, on: { click: function () { App.ui.period = p + 1; render(); } } }, 'Next'))),
+    h('div', { class: 'actions' },
+      h('span', { class: 'pill ' + (done ? 'good' : '') }, done ? 'Stats entered' : 'No stats yet'), !roto ? h('span', { class: 'pill ' + (scored ? 'good' : '') }, scored ? 'Scored' : 'Not scored') : null),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn', on: { click: function () { var n = autoAllLineups(); save(); render(); toast('Best lineups set for ' + n + ' teams'); } } }, 'Auto-set all lineups'),
+      h('button', { class: 'btn', on: { click: function () {
+        var rand = Engine.rng((Date.now() % 100000) + p), st = L.stats[p] = {}; L.players.forEach(function (pl) { if (pl.proj) st[pl.id] = Engine.simulateWeek(pl, rand, S.schedule.periods); });
+        save(); render(); toast('Week simulated from player season stats for period ' + p); } } }, 'Simulate week from player stats'),
+      h('button', { class: 'btn primary', disabled: !done, on: { click: function () {
+        snapshotLineups(p); if (!roto) { L.results[p] = []; Engine.scorePeriod(L, p); }
+        L.currentPeriod = Math.min(periods.length, Math.max(L.currentPeriod, p + 1)); save(); render(); toast('Period ' + p + ' scored'); } } }, roto ? 'Lock lineups for this period' : 'Score period'),
+      h('button', { class: 'btn danger', disabled: !done && !scored, on: { click: function () { delete L.stats[p]; delete L.results[p]; delete L.lineups[p]; save(); render(); } } }, 'Clear period')),
+    h('details', null, h('summary', { style: 'cursor:pointer' }, 'Enter real stats from a CSV'), h('div', { class: 'stack', style: 'margin-top:10px' },
+      h('p', { class: 'muted small' }, 'One row per player with their stats for this period. Identify players with an id column or a name column. Stat columns use B_ and P_ names such as B_HR, B_SB, P_IP, P_K. Innings use baseball notation, 6.1 means six and one third.'), csv,
+      h('button', { class: 'btn', on: { click: function () { try { var n = importPeriodStats(p, csv.value); save(); render(); toast('Stats for ' + n + ' players loaded'); } catch (e) { toast(e.message); } } } }, 'Load stats')))));
+  if (roto) { main.appendChild(note('Rotisserie leagues have no weekly matchups. Stats from every period add up and teams are ranked in each category on the Standings tab.', 'info')); return; }
+  var results = L.results[p] || [];
+  main.appendChild(h('div', { class: 'stack' }, sched.games.map(function (g) {
+    if (!g.away) return h('div', { class: 'match' }, h('b', null, teamName(g.home)), h('span', { class: 'pill' }, 'Bye'), h('span', null));
+    var r = results.find(function (x) { return x.home === g.home && x.away === g.away; });
+    var hs = r ? (pts ? r.homeScore.toFixed(S.scoring.decimalPoints) : S.scoring.type === 'h2h_most' ? r.homeCats : r.homeCats) : '-', as = r ? (pts ? r.awayScore.toFixed(S.scoring.decimalPoints) : r.awayCats) : '-';
+    var hw = r && r.homeScore > r.awayScore, aw = r && r.awayScore > r.homeScore;
+    var box = h('div', null, h('div', { class: 'match' }, h('b', { class: hw ? 'win' : '' }, teamName(g.home)), h('div', { class: 'sc' }, hs + '  :  ' + as), h('b', { class: aw ? 'win' : '', style: 'text-align:right' }, teamName(g.away))));
+    if (r && r.rows) {
+      var tbl = h('details', null, h('summary', { class: 'small muted', style: 'cursor:pointer;padding:4px 12px' }, 'Category detail' + (r.ties ? ' (' + r.ties + ' tied)' : '')),
+        table(['Category', { t: teamName(g.home), n: 1 }, { t: teamName(g.away), n: 1 }, ''], r.rows.map(function (x) {
+          return h('tr', null, h('td', null, Engine.STAT_BY_ID[x.id].label), h('td', { class: 'n' }, Engine.fmtStat(x.id, x.a)), h('td', { class: 'n' }, Engine.fmtStat(x.id, x.b)), h('td', null, x.w > 0 ? h('span', { class: 'pill good' }, 'home') : x.w < 0 ? h('span', { class: 'pill good' }, 'away') : h('span', { class: 'pill' }, 'tie'))); })));
+      box.appendChild(tbl);
+    }
+    return box;
+  })));
+};
+
+/* ---------- Standings ---------- */
+RENDERERS.standings = function (main) {
+  var L = App.league, S = L.settings, type = S.scoring.type;
+  if (type === 'roto') {
+    var r = Engine.rotoFromSeason(L), cats = Engine.enabledCats(S), ids = Object.keys(r.table).sort(function (a, b) { return r.table[b].total - r.table[a].total; });
+    if (!Object.keys(L.stats).length) { main.appendChild(h('div', { class: 'empty' }, 'No stats yet. Enter or generate stats in the Matchups tab and lock lineups. Standings appear here.')); return; }
+    main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Rotisserie standings'),
+      table(['#', 'Team', { t: 'Total', n: 1 }].concat(cats.map(function (c) { return { t: c.label, n: 1 }; })), ids.map(function (id, i) {
+        return h('tr', null, h('td', null, i + 1), h('td', null, h('b', null, teamName(id))), h('td', { class: 'n' }, h('b', null, r.table[id].total)),
+          cats.map(function (c) { return h('td', { class: 'n' }, r.table[id].cats[c.id] + ' ', h('span', { class: 'muted small' }, '(' + Engine.fmtStat(c.id, Engine.allStats(r.totals[id])[c.id]) + ')')); })); }))));
+    return;
+  }
+  var rows = Engine.standings(L), played = rows.some(function (x) { return x.w + x.l + x.t > 0; });
+  if (!played) { main.appendChild(h('div', { class: 'empty' }, 'No results yet. Score a period in the Matchups tab and the standings appear here.')); return; }
+  var divs = S.general.divisions;
+  var pts = type === 'h2h_points' || type === 'season_points', dec = pts ? S.scoring.decimalPoints : 1;
+  function tbl(list) {
+    return table(['#', 'Team', { t: 'W', n: 1 }, { t: 'L', n: 1 }, { t: 'T', n: 1 }, { t: 'Pct', n: 1 }, { t: pts ? 'PF' : 'Score for', n: 1 }, { t: pts ? 'PA' : 'Score against', n: 1 }], list.map(function (x, i) {
+      var inPo = S.schedule.playoffTeams && x.rank <= S.schedule.playoffTeams;
+      return h('tr', null, h('td', null, x.rank), h('td', null, h('b', null, x.name), inPo ? h('span', { class: 'pill good', style: 'margin-left:6px' }, 'playoffs') : null),
+        h('td', { class: 'n' }, x.w), h('td', { class: 'n' }, x.l), h('td', { class: 'n' }, x.t), h('td', { class: 'n' }, x.pct.toFixed(3).replace(/^0/, '')), h('td', { class: 'n' }, x.pf.toFixed(dec)), h('td', { class: 'n' }, x.pa.toFixed(dec))); }));
+  }
+  main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Standings'), tbl(rows),
+    type === 'h2h_each' ? h('p', { class: 'hint' }, 'Each category counts as a game. Ties in the table are broken by: ' + S.schedule.tiebreakers.join(', ') + '.') : null));
+  if (divs.enabled) divs.names.slice(0, divs.count).forEach(function (n, d) {
+    main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, n + ' division'), tbl(rows.filter(function (x) { return x.division === d; }))));
+  });
+};
+
+/* ---------- Playoffs ---------- */
+RENDERERS.playoffs = function (main) {
+  var L = App.league, S = L.settings, sc = S.schedule;
+  if (!sc.playoffTeams) { main.appendChild(h('div', { class: 'empty' }, 'This league has no playoffs. Set the number of playoff teams in Settings, Schedule & playoffs.')); return; }
+  var po = L.playoffs;
+  if (!po) {
+    var seeds = Engine.seedPlayoffs(L), played = Engine.standings(L).some(function (x) { return x.w + x.l + x.t > 0; });
+    main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Playoff picture'),
+      played ? table(['Seed', 'Team'], seeds.map(function (x) { return h('tr', null, h('td', null, x.seed), h('td', null, h('b', null, teamName(x.id)))); })) : h('p', { class: 'muted' }, 'Play some regular-season periods first. The top ' + sc.playoffTeams + ' teams qualify.'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', disabled: !played, on: { click: function () {
+        var br = Engine.buildBracket(seeds); L.playoffs = { seeds: seeds, bracket: br, picks: {} }; save(); render(); } } }, 'Lock seeds and build bracket')))); return;
+  }
+  var br = po.bracket, seedOf = {}; po.seeds.forEach(function (x) { seedOf[x.id] = x.seed; });
+  function matchWinner(rd, mi) { var m = br.rounds[rd][mi]; if (m.bye) return m.a || m.b; return po.picks[rd + '-' + mi] || null; }
+  var lastRd = br.rounds.length - 1, last = br.rounds[lastRd], allDecided = last.every(function (m, i) { return matchWinner(lastRd, i); }), champion = last.length === 1 && allDecided ? matchWinner(lastRd, 0) : null;
+  main.appendChild(h('div', { class: 'panel stack' }, h('div', { class: 'bar' }, h('h3', null, 'Playoff bracket'), champion ? h('span', { class: 'pill good' }, 'Champion: ' + teamName(champion)) : null),
+    h('p', { class: 'muted small' }, 'Pick each winner after the matchup is scored in the Matchups tab. Seeds with a bye move on automatically.'),
+    h('div', { class: 'bracket' }, br.rounds.map(function (round, rd) {
+      return h('div', { class: 'col' }, h('div', { class: 'hd' }, rd === br.rounds.length - 1 && round.length === 1 ? 'Final' : 'Round ' + (rd + 1)), round.map(function (m, mi) {
+        var w = matchWinner(rd, mi);
+        function row(id) {
+          return h('div', { style: w && w === id ? 'font-weight:700;color:var(--good)' : null }, h('span', null, id ? '(' + seedOf[id] + ') ' + teamName(id) : (m.bye ? 'bye' : 'TBD')),
+            id && !m.bye && !(rd < lastRd) ? h('button', { class: 'btn ghost', style: 'padding:0 6px', on: { click: function () { po.picks[rd + '-' + mi] = id; save(); render(); } } }, 'wins') :
+            id && !m.bye && rd === lastRd ? h('button', { class: 'btn ghost', style: 'padding:0 6px', on: { click: function () { po.picks[rd + '-' + mi] = id; save(); render(); } } }, 'wins') : null);
+        }
+        return h('div', { class: 'm' }, row(m.a), row(m.b));
+      }));
+    })),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary', disabled: !(allDecided && last.length > 1), on: { click: function () {
+        Engine.advanceBracket(br, last.map(function (m, i) { return matchWinner(lastRd, i); })); save(); render(); } } }, 'Advance to next round'),
+      h('button', { class: 'btn danger', on: { click: function () { L.playoffs = null; save(); render(); } } }, 'Reset bracket'))));
+};
+
+/* ---------- Waivers & trades ---------- */
+RENDERERS.moves = function (main) {
+  var L = App.league, S = L.settings, w = S.waivers, fa = freeAgents().slice(0, 80);
+  var mine = App.ui.wteam && L.teams.some(function (t) { return t.id === App.ui.wteam; }) ? App.ui.wteam : L.teams[0].id;
+  var roster = L.rosters[mine] || [], pm = pmap();
+  var addSel = h('select', { id: 'w-add', 'aria-label': 'Player to add' }, fa.map(function (p) { return h('option', { value: p.id }, p.name + ' (' + posLabel(p) + ')'); }));
+  var dropSel = h('select', { id: 'w-drop', 'aria-label': 'Player to drop' }, h('option', { value: '' }, 'No drop'), roster.map(function (r) { var p = pm[r.playerId]; return h('option', { value: r.playerId }, p ? p.name : r.playerId); }));
+  var bid = h('input', { type: 'number', id: 'w-bid', min: w.faabMin, step: w.faabIncrement, value: w.faabMin, 'aria-label': 'Bid' });
+  var wlog = App.ui.wlog || [];
+  main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, w.type === 'free' ? 'Free agent claims' : 'Waiver claims'),
+    h('p', { class: 'muted small' }, { faab: 'FAAB: highest bid wins. Ties go to the better waiver priority.', rolling: 'Rolling list: best priority wins and then drops to last.', reverse: 'Reverse standings: the worst record picks first.', free: 'First come, first served.' }[w.type]),
+    h('div', { class: 'toolbar' }, h('label', { class: 'f' }, h('span', null, 'Team'), teamSelect(mine, function (v) { App.ui.wteam = v; render(); }, 'w-team')),
+      h('label', { class: 'f' }, h('span', null, 'Add'), addSel), h('label', { class: 'f' }, h('span', null, 'Drop'), dropSel),
+      w.type === 'faab' ? h('label', { class: 'f', style: 'max-width:110px' }, h('span', null, 'Bid ($, ' + L.teams.find(function (t) { return t.id === mine; }).faab + ' left)'), bid) : null,
+      h('button', { class: 'btn', disabled: !fa.length, on: { click: function () { L.waiverClaims.push({ team: mine, add: addSel.value, drop: dropSel.value || null, bid: +bid.value || 0, ts: Date.now() }); save(); render(); } } }, 'Add claim')),
+    L.waiverClaims.length ? table(['Team', 'Add', 'Drop', w.type === 'faab' ? 'Bid' : null, ''].filter(Boolean), L.waiverClaims.map(function (c, i) {
+      return h('tr', null, h('td', null, teamName(c.team)), h('td', null, (pm[c.add] || {}).name), h('td', null, c.drop ? (pm[c.drop] || {}).name : ''), w.type === 'faab' ? h('td', { class: 'n' }, '$' + c.bid) : null,
+        h('td', null, h('button', { class: 'btn ghost danger', on: { click: function () { L.waiverClaims.splice(i, 1); save(); render(); } } }, 'Remove'))); })) : h('div', { class: 'empty' }, 'No pending claims.'),
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', disabled: !L.waiverClaims.length, on: { click: function () {
+      if (w.type === 'reverse') Engine.setReversePriority(L);
+      App.ui.wlog = Engine.processWaivers(L, L.waiverClaims).map(function (r) { var c = r.claim; return (r.ok ? 'Won: ' : 'Lost: ') + teamName(c.team) + ' for ' + (pm[c.add] || {}).name + (r.ok ? '' : ' (' + r.reason + ')'); });
+      L.waiverClaims = []; save(); render(); } } }, 'Process claims')),
+    wlog.length ? h('ul', { class: 'issues' }, wlog.map(function (x) { return h('li', { style: /^Won/.test(x) ? 'background:var(--accent-soft);color:var(--good)' : null }, x); })) : null));
+
+  /* Trades */
+  var ta = App.ui.ta && L.teams.some(function (t) { return t.id === App.ui.ta; }) ? App.ui.ta : L.teams[0].id, tb = App.ui.tb && App.ui.tb !== ta && L.teams.some(function (t) { return t.id === App.ui.tb; }) ? App.ui.tb : L.teams.find(function (t) { return t.id !== ta; }).id;
+  var give = App.ui.give || {}, get = App.ui.get || {};
+  function checks(teamId, store) {
+    return h('div', { class: 'stack', style: 'gap:4px' }, (L.rosters[teamId] || []).map(function (r) {
+      var p = pm[r.playerId]; return h('label', { class: 'f row' }, h('input', { type: 'checkbox', checked: !!store[r.playerId], on: { change: function (e) { store[r.playerId] = e.target.checked; App.ui.give = give; App.ui.get = get; } } }), h('span', null, (p ? p.name : r.playerId) + ' ', h('span', { class: 'muted' }, p ? posLabel(p) : '')));
+    }));
+  }
+  var faabA = h('input', { type: 'number', min: 0, value: 0, 'aria-label': 'FAAB from team A', id: 'trade-faab-a' }), faabB = h('input', { type: 'number', min: 0, value: 0, 'aria-label': 'FAAB from team B', id: 'trade-faab-b' });
+  var tradeIssues = App.ui.tradeIssues || [];
+  main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Trade'),
+    S.trades.enabled ? null : note('Trading is switched off in Settings.'),
+    h('div', { class: 'grid wide' },
+      h('div', { class: 'stack' }, h('label', { class: 'f' }, h('span', null, 'Team A sends'), teamSelect(ta, function (v) { App.ui.ta = v; App.ui.give = {}; render(); }, 'trade-a')), checks(ta, give),
+        S.trades.allowFaab ? h('label', { class: 'f' }, h('span', null, 'FAAB from A ($)'), faabA) : null),
+      h('div', { class: 'stack' }, h('label', { class: 'f' }, h('span', null, 'Team B sends'), teamSelect(tb, function (v) { App.ui.tb = v; App.ui.get = {}; render(); }, 'trade-b')), checks(tb, get),
+        S.trades.allowFaab ? h('label', { class: 'f' }, h('span', null, 'FAAB from B ($)'), faabB) : null)),
+    tradeIssues.length ? h('ul', { class: 'issues' }, tradeIssues.map(function (x) { return h('li', null, x); })) : null,
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', on: { click: function () {
+      var trade = { a: { team: ta, players: Object.keys(give).filter(function (k) { return give[k]; }), picks: [], faab: +faabA.value || 0 }, b: { team: tb, players: Object.keys(get).filter(function (k) { return get[k]; }), picks: [], faab: +faabB.value || 0 } };
+      if (!trade.a.players.length && !trade.b.players.length && !trade.a.faab && !trade.b.faab) { App.ui.tradeIssues = ['Pick at least one player or some FAAB to trade.']; return render(); }
+      try { Engine.executeTrade(L, trade); App.ui.tradeIssues = []; App.ui.give = {}; App.ui.get = {}; save(); render(); toast('Trade completed'); }
+      catch (e) { App.ui.tradeIssues = e.message.split('; '); render(); } } } }, 'Complete trade'))));
+
+  var tx = L.transactions.slice().reverse().slice(0, 30);
+  if (tx.length) main.appendChild(h('div', { class: 'panel stack' }, h('h3', null, 'Recent transactions'), table(['Type', 'Detail'], tx.map(function (t) {
+    return h('tr', null, h('td', null, t.type), h('td', { class: 'muted' }, t.type === 'trade' ? teamName(t.trade.a.team) + ' and ' + teamName(t.trade.b.team) : t.type === 'drop' ? teamName(t.team) + ' dropped ' + ((pm[t.playerId] || {}).name || t.playerId) : '')); }))));
+};
+
+
+boot();
+</script>
+</body></html>

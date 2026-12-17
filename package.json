@@ -1,0 +1,13 @@
+{
+  "name": "diamond-commissioner",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Customizable fantasy baseball league manager with Fantrax-level rules and real MLB data",
+  "scripts": {
+    "build": "python3 build.py",
+    "data": "python3 data/build_mlb_data.py",
+    "test": "node test/engine.test.js",
+    "test:ui": "npm run build && node test/ui.test.js && node test/ui_mlb.test.js"
+  },
+  "devDependencies": { "playwright": "^1.48.0" }
+}

@@ -615,5 +615,30 @@
     return available[0];
   };
 
+  /* Calendar span of a scoring period: {start,end} as YYYY-MM-DD, from schedule.startDate, customPeriods and periodDays. */
+  E.periodRange = function (settings, period) {
+    var sc = settings.schedule, custom = {}; (sc.customPeriods || []).forEach(function (c) { custom[c.n] = c.days; });
+    var d = new Date(sc.startDate + 'T00:00:00Z'), days;
+    for (var i = 1; i < period; i++) d.setUTCDate(d.getUTCDate() + (custom[i] || sc.periodDays || 7));
+    var start = d.toISOString().slice(0, 10); days = custom[period] || sc.periodDays || 7;
+    d.setUTCDate(d.getUTCDate() + days - 1);
+    return { start: start, end: d.toISOString().slice(0, 10), days: days };
+  };
+
+  /* Rename player ids everywhere a league refers to them (rosters, lineups, stats, draft, keepers, logs). map = {oldId: newId} */
+  E.remapPlayerIds = function (league, map) {
+    function walk(v) {
+      if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) v[i] = fix(v[i]); }
+      else if (v && typeof v === 'object') {
+        Object.keys(v).forEach(function (k) {
+          var nv = fix(v[k]); if (map.hasOwnProperty(k)) { delete v[k]; v[map[k]] = nv; } else v[k] = nv;
+        });
+      }
+      return v;
+    }
+    function fix(x) { if (typeof x === 'string') return map.hasOwnProperty(x) ? map[x] : x; return walk(x); }
+    ['rosters', 'lineups', 'stats', 'draft', 'keepers', 'transactions', 'waiverClaims', 'trades', 'results', 'schedule', 'playoffs'].forEach(function (k) { if (league[k]) league[k] = fix(league[k]); });
+  };
+
   if (typeof module !== 'undefined' && module.exports) { module.exports = E; }
 })(typeof Engine !== 'undefined' ? Engine : (global.Engine = {}));

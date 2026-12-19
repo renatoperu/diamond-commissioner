@@ -24,7 +24,7 @@ const { chromium } = require('playwright'); const server = require('./serve.js')
   await pg.click('nav.tabs button:has-text("Matchups")'); await pg.click('button:has-text("Generate schedule")');
   for (let p = 1; p <= 3; p++) {
     await pg.click('button:has-text("Auto-set all lineups")').catch(()=>{});
-    await pg.click('button:has-text("Generate sample stats")'); await pg.click('button:has-text("Score period")');
+    await pg.click('button:has-text("Simulate week from player stats")'); await pg.click('button:has-text("Score period")');
     if (p < 3) await pg.click('button:has-text("Next")');
   }
   console.log('matchup rows:', await pg.locator('.match').count());

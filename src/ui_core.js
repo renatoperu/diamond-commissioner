@@ -125,19 +125,35 @@ function scoringLabel(t) {
 }
 
 
-/* ---------- Real MLB data (mlb-2025.json, published beside the page) ---------- */
+/* ---------- Real MLB data (mlb-latest.json from the daily job, else mlb-2025.json; published beside the page) ---------- */
 function mlbToPlayers(data) {
+  var v2 = (data.meta && data.meta.schema || 1) >= 2;
   return data.players.map(function (r) {
-    var p = { id: r.id, name: r.name, team: r.team, pos: [r.pos], gp: {}, gpPrev: r.gp || {}, injured: false, born: r.born, bats: r.bats, throws: r.throws, mlb: true, proj: {} };
+    var p = { id: r.id, name: r.name, team: r.team, pos: [r.pos], gp: v2 ? (r.gp || {}) : {}, gpPrev: v2 ? (r.gpPrev || {}) : (r.gp || {}), injured: !!r.inj, born: r.born, bats: r.bats, throws: r.throws, mlb: true, proj: {} };
     if (r.bat) p.proj.bat = r.bat; if (r.pit) p.proj.pit = r.pit;
+    if (r.cur) { p.cur = r.cur; if (!p.proj.bat && r.cur.bat) p.proj.bat = r.cur.bat; if (!p.proj.pit && r.cur.pit) p.proj.pit = r.cur.pit; }
     return p;
   });
 }
+function fetchMlbFile() {
+  function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  return get('mlb-latest.json').catch(function () { return get('mlb-2025.json'); });
+}
 function loadMlbData() {
-  return fetch('mlb-2025.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (data) {
-    var L = App.league, owned = Engine.ownedIds(L), keep = L.players.filter(function (p) { return owned[p.id]; }), have = {};
+  return fetchMlbFile().then(function (data) {
+    var L = App.league, owned = Engine.ownedIds(L), keep = L.players.filter(function (p) { return owned[p.id]; }), fresh = mlbToPlayers(data), have = {};
+    // ids changed from Lahman ids to mlb<id>: point rostered players at their new record (same name and birth year)
+    var byKey = {}; fresh.forEach(function (p) { byKey[p.name.toLowerCase() + '|' + (p.born || '')] = p; });
+    var freshIds = {}; fresh.forEach(function (p) { freshIds[p.id] = true; });
+    var remap = {};
+    keep.forEach(function (p) {
+      if (freshIds[p.id] || !p.mlb) return;
+      var n = byKey[p.name.toLowerCase() + '|' + (p.born || '')]; if (n) remap[p.id] = n.id;
+    });
+    if (Object.keys(remap).length) Engine.remapPlayerIds(L, remap);
+    keep = L.players.filter(function (p) { return Engine.ownedIds(L)[p.id] && !freshIds[p.id]; });
     keep.forEach(function (p) { have[p.id] = true; });
-    L.players = keep.concat(mlbToPlayers(data).filter(function (p) { return !have[p.id]; }));
+    L.players = keep.concat(fresh);
     L.dataMeta = data.meta; L.mlbTeams = data.teams;
     Engine.rankPlayers(L.players, L.settings);
     save(); return { loaded: data.players.length, keptRostered: keep.length };

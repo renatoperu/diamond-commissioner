@@ -1,0 +1,63 @@
+name: Update MLB data
+
+on:
+  schedule:
+    - cron: "0 10 * * *"   # 10:00 UTC, about 6am Eastern, after the previous night's games are final
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season to build (blank = automatic: current year, next year from October)"
+        required: false
+        default: ""
+      max_games:
+        description: "Stop after this many boxscores (blank = no limit). Use for a cautious first test, e.g. 30"
+        required: false
+        default: ""
+      no_basis:
+        description: "Skip downloading the previous season (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-mlb-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300   # the first run downloads a full previous season (~2,400 boxscores)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s test -p "test_mlb_api.py"
+
+      - name: Fetch MLB data
+        run: |
+          args=""
+          if [ -n "${{ github.event.inputs.season }}" ]; then args="$args --season ${{ github.event.inputs.season }}"; fi
+          if [ -n "${{ github.event.inputs.max_games }}" ]; then args="$args --max-games ${{ github.event.inputs.max_games }}"; fi
+          if [ "${{ github.event.inputs.no_basis }}" = "true" ]; then args="$args --no-basis"; fi
+          python3 data/mlb_api.py update $args
+
+      # Runs even if the fetch step failed part-way, so progress on a long backfill is kept.
+      - name: Commit changes
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then
+            echo "No data changes."
+          else
+            git commit -m "Update MLB data $(date -u +%Y-%m-%d)"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

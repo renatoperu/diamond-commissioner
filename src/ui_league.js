@@ -7,17 +7,20 @@ function posLabel(p) {
   var rest = el.filter(function (x) { return x !== first && x !== 'DH' && !(hasOF && (x === 'LF' || x === 'CF' || x === 'RF')); });
   return (first ? [first] : []).concat(rest).join('/');
 }
-function projLine(p) {
-  if (p.proj && p.proj.bat) { var b = Engine.batStats(p.proj.bat); return (p.proj.bat.HR || 0) + ' HR, ' + (p.proj.bat.R || 0) + ' R, ' + (p.proj.bat.RBI || 0) + ' RBI, ' + (p.proj.bat.SB || 0) + ' SB, ' + Engine.fmtStat('B_AVG', b.B_AVG) + ' AVG'; }
-  if (p.proj && p.proj.pit) { var q = Engine.pitStats(p.proj.pit); return Math.round(p.proj.pit.IP || 0) + ' IP, ' + (p.proj.pit.W || 0) + ' W, ' + (p.proj.pit.SV || 0) + ' SV, ' + Math.round(p.proj.pit.K || 0) + ' K, ' + Engine.fmtStat('P_ERA', q.P_ERA) + ' ERA'; }
+function lineText(o) {
+  if (o && o.bat) { var b = Engine.batStats(o.bat); return (o.bat.HR || 0) + ' HR, ' + (o.bat.R || 0) + ' R, ' + (o.bat.RBI || 0) + ' RBI, ' + (o.bat.SB || 0) + ' SB, ' + Engine.fmtStat('B_AVG', b.B_AVG) + ' AVG'; }
+  if (o && o.pit) { var q = Engine.pitStats(o.pit); return Math.round(o.pit.IP || 0) + ' IP, ' + (o.pit.W || 0) + ' W, ' + (o.pit.SV || 0) + ' SV, ' + Math.round(o.pit.K || 0) + ' K, ' + Engine.fmtStat('P_ERA', q.P_ERA) + ' ERA'; }
   return '';
 }
+function projLine(p) { return lineText(p.proj); }
+function curLine(p) { return p.cur ? lineText(p.cur) : ''; }
 function applyLineup(teamId, lineup) {
   var m = {}; lineup.forEach(function (x) { m[x.playerId] = x.slot; });
   App.league.rosters[teamId].forEach(function (r) { if (m[r.playerId]) r.slot = m[r.playerId]; });
 }
 function dataBanner() {
   var m = App.league.dataMeta; if (!m) return null;
+  if ((m.schema || 1) >= 2) return note('Real MLB data for the ' + m.season + ' season, ' + (m.asOf === 'preseason' ? 'before opening day' : 'through ' + m.asOf) + ' (updated ' + String(m.updated || '').slice(0, 10) + '). Rankings use ' + (m.basisSeason ? m.basisSeason + ' season totals' : 'season-to-date totals') + '; positions use games played this season and last. Source: ' + m.source + '. In the Matchups tab, "Sync real stats" fills a period from the daily files.', 'info');
   return note('Real MLB data: ' + m.season + ' season, ' + m.asOf + '. Source: ' + m.source + '. Positions come from games played in ' + m.season + '. Weekly stats are simulated from these season totals unless you import real ones in the Matchups tab.', 'info');
 }
 function missingStatsNote() {
@@ -101,6 +104,7 @@ RENDERERS.players = function (main) {
         h('button', { class: 'btn', on: { click: function () { L.players = L.players.filter(function (p) { return !p.sample; }).concat(Engine.samplePlayers(320, Date.now() % 1000 + 1)); save(); render(); toast('Synthetic sample players added'); } } }, 'Add synthetic sample players'),
         h('button', { class: 'btn danger', on: { click: function () { var keep = L.players.filter(function (p) { return !p.sample || owned[p.id]; }); var gone = L.players.length - keep.length; L.players = keep; save(); render(); toast(gone + ' unrostered sample players removed'); } } }, 'Remove unrostered samples'))))));
   var teamsList = L.mlbTeams ? L.mlbTeams.map(function (t) { return t.abbr; }).sort() : Object.keys(L.players.reduce(function (a, p) { if (p.team) a[p.team] = 1; return a; }, {})).sort();
+  var hasCur = L.players.some(function (p) { return p.cur; });
   var shown = L.players.filter(function (p) {
     return (!pos || Engine.eligiblePositions(p, S).indexOf(pos) >= 0) && (!tm || p.team === tm) && (!q || p.name.toLowerCase().indexOf(q.toLowerCase()) >= 0); });
   main.appendChild(h('div', { class: 'panel stack' }, h('div', { class: 'bar' }, h('h3', null, 'Player pool (' + shown.length + ')'),
@@ -110,16 +114,16 @@ RENDERERS.players = function (main) {
         h('option', { value: '' }, 'All positions'), Engine.POSITIONS.map(function (x) { return h('option', { value: x, selected: pos === x }, x); })),
       h('select', { 'aria-label': 'MLB team filter', style: 'width:110px', on: { change: function (e) { App.ui.pteam = e.target.value; render(); } } },
         h('option', { value: '' }, 'All teams'), teamsList.map(function (x) { return h('option', { value: x, selected: tm === x }, x); })))),
-    shown.length ? table(['Rank', 'Player', 'MLB', 'Pos', 'Age', meta ? meta.season + ' stats' : 'Stats', 'Status'], shown.slice(0, 120).map(function (p) {
+    shown.length ? table(['Rank', 'Player', 'MLB', 'Pos', 'Age', meta ? (meta.basisSeason || meta.season) + ' stats' : 'Stats', hasCur ? meta.season + ' to date' : null, 'Status'].filter(Boolean), shown.slice(0, 120).map(function (p) {
       return h('tr', null, h('td', { class: 'n' }, p.rank || ''), h('td', null, h('b', null, p.name), p.sample ? h('span', { class: 'pill', style: 'margin-left:6px' }, 'sample') : null), h('td', null, p.team), h('td', null, posLabel(p)),
-        h('td', { class: 'n' }, p.born ? S.general.season - p.born : ''), h('td', { class: 'muted' }, projLine(p)), h('td', null, owned[p.id] ? h('span', { class: 'pill good' }, teamName(owned[p.id])) : h('span', { class: 'pill' }, 'free agent')));
+        h('td', { class: 'n' }, p.born ? S.general.season - p.born : ''), h('td', { class: 'muted' }, projLine(p)), hasCur ? h('td', { class: 'muted' }, curLine(p)) : null, h('td', null, owned[p.id] ? h('span', { class: 'pill good' }, teamName(owned[p.id])) : h('span', { class: 'pill' }, 'free agent')));
     }), { maxHeight: 520 }) : h('div', { class: 'empty' }, L.players.length ? 'No players match.' : 'No players yet. Load the MLB players above.'),
     shown.length > 120 ? h('p', { class: 'hint' }, 'Showing the first 120. Use search and filters to narrow the list.') : null));
   if (L.mlbTeams) {
     var divName = { E: 'East', C: 'Central', W: 'West' }, counts = {}; L.players.forEach(function (p) { counts[p.team] = (counts[p.team] || 0) + 1; });
     main.appendChild(h('details', { class: 'panel' }, h('summary', { style: 'cursor:pointer;font:600 19px var(--font-display)' }, 'MLB teams (' + L.mlbTeams.length + ')'),
       h('div', { style: 'margin-top:12px' }, table(['Team', 'Name', 'Division', { t: meta.season + ' record', n: 1 }, { t: 'Players in pool', n: 1 }], L.mlbTeams.map(function (t) {
-        return h('tr', null, h('td', null, h('b', null, t.abbr)), h('td', null, t.name), h('td', null, t.lg + ' ' + divName[t.div]), h('td', { class: 'n' }, t.w + '-' + t.l), h('td', { class: 'n' }, counts[t.abbr] || 0)); })))));
+        return h('tr', null, h('td', null, h('b', null, t.abbr)), h('td', null, t.name), h('td', null, t.lg + ' ' + (divName[t.div] || '')), h('td', { class: 'n' }, t.w || t.l ? t.w + '-' + t.l : ''), h('td', { class: 'n' }, counts[t.abbr] || 0)); })))));
   }
 };
 
@@ -228,6 +232,34 @@ function snapshotLineups(p) {
   });
   L.teams.forEach(function (t) { L.lineups[p][t.id] = (L.rosters[t.id] || []).map(function (r) { return { playerId: r.playerId, slot: r.slot }; }); });
 }
+/* Fill a period's stats from the daily files the update job publishes (docs/daily/<year>/<date>.json). */
+function syncPeriodStats(p) {
+  var L = App.league, S = L.settings, rg = Engine.periodRange(S, p), dates = [], d = new Date(rg.start + 'T00:00:00Z'), end = new Date(rg.end + 'T00:00:00Z');
+  while (d <= end) { dates.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+  var byId = {}; L.players.forEach(function (pl) { byId[pl.id] = pl; });
+  return Promise.all(dates.map(function (dt) {
+    return fetch('daily/' + dt.slice(0, 4) + '/' + dt + '.json').then(function (r) { return r.ok ? r.json() : null; }, function () { return null; });
+  })).then(function (days) {
+    var stats = {}, loaded = 0, unmatched = {}, missing = [];
+    days.forEach(function (day, i) {
+      if (!day) { missing.push(dates[i]); return; } loaded++;
+      Object.keys(day.players || {}).forEach(function (pid) {
+        var e = day.players[pid], base = 'mlb' + pid, hasB = e.b && Object.keys(e.b).length, hasP = e.p && Object.keys(e.p).length;
+        function target(side) {
+          if (byId[base + (side === 'bat' ? '-b' : '-p')]) return base + (side === 'bat' ? '-b' : '-p');   // two-way player split in two records
+          return byId[base] ? base : null;
+        }
+        [['bat', e.b, hasB], ['pit', e.p, hasP]].forEach(function (x) {
+          if (!x[2]) return; var id = target(x[0]); if (!id) { unmatched[pid] = 1; return; }
+          var line = (stats[id] = stats[id] || {})[x[0]] = (stats[id] || {})[x[0]] || {};
+          Object.keys(x[1]).forEach(function (k) { if (k === 'IPO') line.IP = (line.IP || 0) + x[1][k] / 3; else line[k] = (line[k] || 0) + x[1][k]; });
+          line.G = (line.G || 0) + 1;
+        });
+      });
+    });
+    return { stats: stats, loaded: loaded, total: dates.length, missing: missing, unmatched: Object.keys(unmatched).length, range: rg, players: Object.keys(stats).length };
+  });
+}
 function importPeriodStats(p, text) {
   var rows = parseCSV(text); if (rows.length < 2) throw new Error('need a header row and data rows');
   var head = rows[0].map(function (x) { return x.trim(); }), L = App.league, count = 0; L.stats[p] = L.stats[p] || {};
@@ -260,6 +292,14 @@ RENDERERS.matchups = function (main) {
       h('span', { class: 'pill ' + (done ? 'good' : '') }, done ? 'Stats entered' : 'No stats yet'), !roto ? h('span', { class: 'pill ' + (scored ? 'good' : '') }, scored ? 'Scored' : 'Not scored') : null),
     h('div', { class: 'actions' },
       h('button', { class: 'btn', on: { click: function () { var n = autoAllLineups(); save(); render(); toast('Best lineups set for ' + n + ' teams'); } } }, 'Auto-set all lineups'),
+      h('button', { class: 'btn', on: { click: function (e) {
+        e.target.disabled = true;
+        syncPeriodStats(p).then(function (r) {
+          e.target.disabled = false;
+          if (!r.loaded) { toast('No daily files found for ' + r.range.start + ' to ' + r.range.end + '. This only works on the GitHub Pages version once the daily job has run.'); return; }
+          L.stats[p] = r.stats; save(); render();
+          toast(r.loaded + ' of ' + r.total + ' days loaded (' + r.range.start + ' to ' + r.range.end + '), ' + r.players + ' players' + (r.missing.length ? '. Missing: ' + r.missing.slice(0, 4).join(', ') + (r.missing.length > 4 ? '...' : '') : '') + (r.unmatched ? '. ' + r.unmatched + ' players not in your pool' : ''));
+        }); } } }, 'Sync real stats'),
       h('button', { class: 'btn', on: { click: function () {
         var rand = Engine.rng((Date.now() % 100000) + p), st = L.stats[p] = {}; L.players.forEach(function (pl) { if (pl.proj) st[pl.id] = Engine.simulateWeek(pl, rand, S.schedule.periods); });
         save(); render(); toast('Week simulated from player season stats for period ' + p); } } }, 'Simulate week from player stats'),

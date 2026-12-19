@@ -7,7 +7,11 @@
     "build": "python3 build.py",
     "data": "python3 data/build_mlb_data.py",
     "test": "node test/engine.test.js",
-    "test:ui": "npm run build && node test/ui.test.js && node test/ui_mlb.test.js"
+    "test:ui": "npm run build && node test/ui.test.js && node test/ui_mlb.test.js && node test/ui_sync.test.js",
+    "test:py": "python3 -m unittest discover -s test -p \"test_mlb_api.py\"",
+    "update-data": "python3 data/mlb_api.py update"
   },
-  "devDependencies": { "playwright": "^1.48.0" }
+  "devDependencies": {
+    "playwright": "^1.48.0"
+  }
 }
